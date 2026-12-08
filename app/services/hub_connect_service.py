@@ -2,6 +2,7 @@ import asyncio
 import logging
 from datetime import datetime, timedelta
 from typing import Dict, Any, List, Optional
+from urllib.parse import quote
 
 import httpx
 from fastapi import HTTPException, status
@@ -16,6 +17,19 @@ from app.schemas.hub_connect import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+def quote_path(value: str, field_name: str) -> str:
+    """저장소 ID, 파일 경로 같은 사용자 입력을 hub-connect URL 경로 조각으로 만든다.
+
+    httpx 는 `..` 세그먼트를 정리하고 `%XX` 를 그대로 보내므로, 검증 없이 URL 에 넣으면
+    입력이 /models/, /datasets/, /tags/ 밖의 hub-connect API 를 서비스 계정 토큰으로 부를 수 있다.
+    `.`, `..`, 빈 세그먼트, `%`, `\\` 를 거부하고 나머지는 세그먼트마다 인코딩한다.
+    """
+    segments = value.split("/")
+    if "%" in value or "\\" in value or any(seg in ("", ".", "..") for seg in segments):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Invalid {field_name}")
+    return "/".join(quote(seg, safe="") for seg in segments)
 
 
 class HubConnectService:
@@ -318,7 +332,7 @@ class HubConnectService:
     ) -> Optional[HubModelResponse]:
         """특정 모델 상세 정보 조회"""
         try:
-            url = f"{self.base_url}/models/{model_id}"
+            url = f"{self.base_url}/models/{quote_path(model_id, 'model_id')}"
             params = {"market": market}
 
             logger.info(f"Getting hub model detail from: {url}")
@@ -367,7 +381,7 @@ class HubConnectService:
     ) -> ModelFilesResponse:
         """모델 파일 목록 조회"""
         try:
-            url = f"{self.base_url}/models/{model_id}/files"
+            url = f"{self.base_url}/models/{quote_path(model_id, 'model_id')}/files"
             params = {"market": market}
 
             logger.info(f"Getting model files from: {url}")
@@ -437,7 +451,7 @@ class HubConnectService:
     ) -> Any:
         """모델 파일 다운로드"""
         try:
-            url = f"{self.base_url}/models/{model_id}/download"
+            url = f"{self.base_url}/models/{quote_path(model_id, 'model_id')}/download"
             params = {
                 "filename": filename,
                 "market": market
@@ -551,7 +565,7 @@ class HubConnectService:
         """특정 그룹의 전체 태그 목록 조회"""
         try:
             external_group = "pipeline_tag" if group == "task" else group
-            url = f"{self.base_url}/tags/{external_group}/all"
+            url = f"{self.base_url}/tags/{quote_path(external_group, 'group')}/all"
             params = {"market": market}
 
             logger.info(
@@ -610,7 +624,7 @@ class HubConnectService:
         try:
             # 사용자가 'task'를 요청하면 외부 API에는 'pipeline_tag'로 매핑
             external_group = "pipeline_tag" if group == "task" else group
-            url = f"{self.base_url}/tags/{external_group}"
+            url = f"{self.base_url}/tags/{quote_path(external_group, 'group')}"
             params = {"market": market}
 
             logger.info(f"Getting tags for group '{group}' (external: '{external_group}') from: {url} with market: {market}")
@@ -789,7 +803,7 @@ class HubConnectService:
     ) -> DatasetInfoResponse:
         """데이터셋 상세 조회"""
         try:
-            url = f"{self.base_url}/datasets/{repo_id}/info"
+            url = f"{self.base_url}/datasets/{quote_path(repo_id, 'repo_id')}/info"
             params = {"market": market}
 
             logger.info(f"Getting hub dataset info from: {url}")
@@ -835,7 +849,7 @@ class HubConnectService:
     ) -> DatasetFilesResponse:
         """데이터셋 파일 목록 조회"""
         try:
-            url = f"{self.base_url}/datasets/{repo_id}/files"
+            url = f"{self.base_url}/datasets/{quote_path(repo_id, 'repo_id')}/files"
             params = {"market": market}
 
             logger.info(f"Getting hub dataset files from: {url}")
@@ -899,7 +913,7 @@ class HubConnectService:
     ) -> Any:
         """데이터셋 스냅샷 다운로드 (download_dir 지정 시 JSON, 미지정 시 바이너리 응답)"""
         try:
-            url = f"{self.base_url}/datasets/{repo_id}/download"
+            url = f"{self.base_url}/datasets/{quote_path(repo_id, 'repo_id')}/download"
             params: Dict[str, Any] = {"market": market}
             if download_dir:
                 params["download_dir"] = download_dir
@@ -955,7 +969,10 @@ class HubConnectService:
     ) -> Any:
         """데이터셋 파일 단건 다운로드"""
         try:
-            url = f"{self.base_url}/datasets/{repo_id}/download/{filename}"
+            url = (
+                f"{self.base_url}/datasets/{quote_path(repo_id, 'repo_id')}"
+                f"/download/{quote_path(filename, 'filename')}"
+            )
             params = {"market": market}
 
             logger.info(f"Downloading dataset file from: {url}")
