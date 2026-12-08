@@ -38,7 +38,7 @@ from app.schemas.model import (
     ModelFileEntry,
     ModelResponse,
 )
-from app.services.hub_connect_service import hub_connect_service
+from app.services.hub_connect_service import hub_connect_service, quote_path
 from app.services.model_service import model_service
 
 logger = logging.getLogger(__name__)
@@ -114,7 +114,7 @@ async def _download_files(repo_id: str, target_dir: str, user_info: Dict[str, An
     try:
         response = await hub_connect_service._make_authenticated_request(
             "GET",
-            f"{hub_connect_service.base_url}/models/{repo_id}/download",
+            f"{hub_connect_service.base_url}/models/{quote_path(repo_id, 'repo_id')}/download",
             user_info=user_info,
             params={"filename": listing.data[0].name, "market": KAGGLE_MARKET, "download_dir": target_dir},
             timeout=DOWNLOAD_TIMEOUT,
@@ -318,7 +318,7 @@ async def stream_download(db: Session, model_id: int, expires: int, sig: str) ->
     token = await hub_connect_service._get_valid_token()
     hub_request = hub_connect_service.client.build_request(
         "GET",
-        f"{hub_connect_service.base_url}/models/{meta['repo_id']}/download",
+        f"{hub_connect_service.base_url}/models/{quote_path(meta['repo_id'], 'repo_id')}/download",
         params={"filename": file.get("hub_filename") or file["name"], "market": KAGGLE_MARKET},
         headers={"Authorization": f"Bearer {token}"},
         timeout=DOWNLOAD_TIMEOUT,

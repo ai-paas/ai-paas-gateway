@@ -658,6 +658,7 @@ async def get_hub_datasets(
                 "| cardData | README 카드 메타데이터입니다. Kaggle은 description/license/tags/size_bytes/usability_rating/last_updated를 여기로 노출합니다. |",
     responses={
         200: {"description": "데이터셋 상세 정보를 정상 조회했습니다."},
+        400: {"description": "잘못된 데이터셋 핸들입니다."},
         401: {"description": "인증이 필요하거나 인증 정보가 올바르지 않습니다."},
         404: {"description": "요청한 데이터셋을 찾을 수 없습니다."},
         500: {"description": "데이터셋 상세 조회에 실패했습니다."},
