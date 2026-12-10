@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Set
 
 from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
@@ -304,6 +304,28 @@ class ModelCRUD:
             if visibility == "CATALOG" or mapping.surro_model_id not in visibility_by_id:
                 visibility_by_id[mapping.surro_model_id] = visibility
         return visibility_by_id
+
+    def get_hidden_model_ids(
+            self,
+            db: Session,
+            surro_model_ids: List[int],
+            member_id: str,
+    ) -> Set[int]:
+        """게이트웨이 매핑은 있지만 현재 사용자가 쓸 수 없는 모델 ID(남의 커스텀 모델).
+
+        워크플로우 참조 검사(`_ensure_component_refs_accessible`)와 같은 규칙이다. 본인 커스텀과
+        카탈로그는 쓸 수 있고, 매핑이 하나도 없는 모델은 누구의 비공개 모델도 아니라 넣지 않는다.
+        admin 은 검사하지 않으므로 admin 분기는 호출자가 한다.
+        """
+        ids = {i for i in surro_model_ids if i is not None}
+        others = ids - set(self.get_accessible_visibility_map(db, list(ids), member_id))
+        if not others:
+            return set()
+        rows = db.query(Model.surro_model_id).filter(
+            Model.surro_model_id.in_(others),
+            Model.deleted_at.is_(None),
+        ).all()
+        return {row[0] for row in rows}
 
     def get_active_mappings_brief(
             self,

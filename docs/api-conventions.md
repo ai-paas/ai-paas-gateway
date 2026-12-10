@@ -16,7 +16,8 @@
 | 소유자 (403) | 라우트 내부에서 `current_user.role != "admin" and 리소스.created_by != current_user.member_id` → 403. 관리자는 우회. services, workflows, knowledge_bases. 워크플로우 목록은 일반 사용자에게 본인 것만 준다(`creator_id`는 admin 전용) |
 | 소유자 (404) | CRUD 소유권 조회(`check_*_ownership`)가 실패하면 존재 여부를 숨기고 404 `"not found or access denied"`. 관리자 우회 없음. datasets, models, learning |
 | 공유 읽기, 본인 쓰기 | prompts: 일반 사용자는 본인 것과 admin 소유 공유 프롬프트를 읽고, 수정과 삭제는 본인 것만(공유 403, 남의 개인 것 404). workflow 템플릿: 읽기와 복사는 모두, 수정과 삭제는 작성자(`workflow_templates`)나 admin(작성자 기록이 없는 템플릿은 admin만). 템플릿 경로에 일반 워크플로우 ID를 넣으면 404 |
-| 참조 검사 | 워크플로우와 템플릿 정의의 `knowledge_base_id`(본인 것만), `prompt_id`(본인 것과 공유), `model_id`(본인 커스텀과 카탈로그, 게이트웨이 매핑이 없는 모델은 허용)를 생성, 수정, 실행 때 검사. 남의 것은 404. 관리자 제외 |
+| 참조 검사 | 워크플로우와 템플릿 정의의 `knowledge_base_id`(본인 것만), `prompt_id`(본인 것과 공유), `model_id`(본인 커스텀과 카탈로그, 게이트웨이 매핑이 없는 모델은 허용)를 생성, 수정, 실행 때 검사. 지식베이스 생성의 `embedding_model_id`도 같은 모델 규칙(`model_crud.get_hidden_model_ids`)으로 MLOps 호출 전에 검사. 남의 것은 404. 관리자 제외 |
+| 카탈로그 모델 | 카탈로그 모델은 모든 사용자에게 보이므로 일반 사용자는 본인이 `auto-generate`로 등록했어도 삭제할 수 없다(403, MLOps 삭제 호출 안 함). 판정은 활성 매핑의 `is_catalog` 캐시. 관리자는 기존대로 본인 매핑이 있으면 삭제. 모델 상세의 `parent_model`, `child_models` 노드 중 남의 커스텀 모델은 `id`와 트리 구조만 두고 `name`, `description`을 null로 비운다(관리자 제외) |
 | 본인 또는 관리자 | `check_member_access(current_user, member_id)` — members 도메인 |
 | WebSocket | `Depends(get_ws_admin_user)` — 핸드셰이크 단계에서 검증. 브라우저는 헤더를 못 붙이므로 `new WebSocket(url, ["bearer", accessToken])` 서브프로토콜, 서버-서버는 `Authorization: Bearer`. 토큰을 query string에 싣지 않는다 |
 
