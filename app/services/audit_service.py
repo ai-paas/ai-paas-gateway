@@ -45,6 +45,16 @@ class ResourceType:
 
 # ---------- 저수준: 트랜잭션 내 발행 (flush만) ----------
 
+def _fit(value: Optional[str], column_name: str) -> Optional[str]:
+    """요청 헤더에서 온 값이 컬럼 길이를 넘으면 잘라 저장한다.
+
+    넘긴 채 INSERT 하면 PostgreSQL 이 거부하고, emit 이 예외를 삼켜 감사 기록이 통째로 빠진다.
+    """
+    if value is None:
+        return None
+    return value[: AuditLog.__table__.c[column_name].type.length]
+
+
 def log_audit(
     db: Session,
     *,
@@ -64,8 +74,8 @@ def log_audit(
         actor_member_id=actor_member_id,
         target_member_id=target_member_id,
         metadata_json=metadata,
-        request_id=request_id,
-        ip=ip,
+        request_id=_fit(request_id, "request_id"),
+        ip=_fit(ip, "ip"),
     )
     db.add(record)
     db.flush()
@@ -118,11 +128,10 @@ def _request_id_of(request: Optional[Request]) -> Optional[str]:
 
 
 def _client_ip_of(request: Optional[Request]) -> Optional[str]:
+    # X-Forwarded-For 는 클라이언트가 마음대로 넣을 수 있어 직접 읽지 않는다.
+    # 신뢰하는 프록시(uvicorn FORWARDED_ALLOW_IPS) 뒤라면 uvicorn 이 request.client 를 바꿔 준다.
     if request is None or request.client is None:
         return None
-    fwd = request.headers.get("x-forwarded-for")
-    if fwd:
-        return fwd.split(",")[0].strip()
     return request.client.host
 
 
