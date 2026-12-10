@@ -1,7 +1,7 @@
 import asyncio
 import logging
 from datetime import datetime, timedelta
-from typing import Dict, Any, Optional, List
+from typing import AbstractSet, Dict, Any, Optional, List
 
 import httpx
 from fastapi import HTTPException, UploadFile, status
@@ -82,24 +82,33 @@ def collect_relation_model_ids(model: ModelResponse) -> set:
     return ids
 
 
-def _inject_relation_visibility(node: Any, vis_map: Dict[int, Optional[str]]) -> None:
+def _inject_relation_visibility(
+        node: Any,
+        vis_map: Dict[int, Optional[str]],
+        hidden_ids: AbstractSet[int],
+) -> None:
     """node 및 하위 트리의 각 dict에 visibility 키 주입 (조회 실패분은 None)."""
     if not isinstance(node, dict):
         return
     node["visibility"] = vis_map.get(node.get("id"))
+    if node.get("id") in hidden_ids:
+        # 남의 커스텀 모델은 내용만 지우고 노드는 남겨 트리 모양과 그 아래 노드를 유지한다.
+        node["name"] = None
+        node["description"] = None
     for child in (node.get("child_models") or []):
-        _inject_relation_visibility(child, vis_map)
-    _inject_relation_visibility(node.get("parent_model"), vis_map)
+        _inject_relation_visibility(child, vis_map, hidden_ids)
+    _inject_relation_visibility(node.get("parent_model"), vis_map, hidden_ids)
 
 
 def apply_relation_visibility(
         model: ModelResponse,
         visibility_by_id: Dict[int, Optional[str]],
+        hidden_ids: AbstractSet[int] = frozenset(),
 ) -> ModelResponse:
-    """gateway DB 매핑에서 계산한 visibility를 관계 노드에 주입."""
-    _inject_relation_visibility(model.parent_model, visibility_by_id)
+    """gateway DB 매핑에서 계산한 visibility를 관계 노드에 주입하고 hidden_ids 노드의 이름과 설명을 비운다."""
+    _inject_relation_visibility(model.parent_model, visibility_by_id, hidden_ids)
     for child in (model.child_models or []):
-        _inject_relation_visibility(child, visibility_by_id)
+        _inject_relation_visibility(child, visibility_by_id, hidden_ids)
     return model
 
 

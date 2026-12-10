@@ -1404,6 +1404,8 @@ async def get_model(
     - 게이트웨이는 접근 권한 체크 후 MLOps 응답을 전달하되, parent_model/child_models의
       각 노드에 `visibility`를 보강한다. 현재 사용자가 접근 가능한 gateway DB 매핑만 사용하며,
       매핑이 없거나 다른 사용자 전용 모델이면 해당 노드는 `null`이다.
+    - 다른 사용자 전용(커스텀) 모델 노드는 `id`와 트리 구조만 남기고 `name`, `description`을
+      `null`로 비운다. admin은 그대로 받는다.
 
     ## Errors
     - **401**: 인증되지 않은 사용자
@@ -1455,7 +1457,11 @@ async def get_model(
             surro_model_ids=relation_ids,
             member_id=current_user.member_id,
         )
-        apply_relation_visibility(model, visibility_by_id)
+        # 남의 커스텀 모델 노드는 이름과 설명을 지운다. admin 은 전체를 본다.
+        hidden_ids = set() if current_user.role == "admin" else model_crud.get_hidden_model_ids(
+            db, relation_ids, current_user.member_id,
+        )
+        apply_relation_visibility(model, visibility_by_id, hidden_ids)
 
         return model
 
@@ -1481,7 +1487,9 @@ async def delete_model(
     모델을 삭제합니다. 참조 관계를 확인하여 안전하게 삭제합니다.
     다른 엔티티에서 참조되고 있는 경우 삭제할 수 없습니다.
 
-    게이트웨이 권한 검사: 본인 소유 모델만 삭제 가능 (카탈로그 모델 삭제 불가).
+    게이트웨이 권한 검사: 현재 로그인 사용자의 gateway DB 매핑 기준 본인 소유 모델만 삭제 가능.
+    카탈로그 모델은 모든 사용자에게 노출되므로 일반 사용자는 본인이 등록했어도 삭제할 수 없고(403)
+    admin만 삭제한다.
 
     ## Path Parameters
     - **model_id** (int): 삭제할 모델 ID
@@ -1503,6 +1511,7 @@ async def delete_model(
     ## Errors
     - **400**: 모델이 다른 엔티티에서 참조되고 있어 삭제할 수 없음 (MLOps 원본 에러 전달)
     - **401**: 인증되지 않은 사용자
+    - **403**: 일반 사용자가 카탈로그 모델을 삭제하려 함 (MLOps 삭제를 호출하지 않음)
     - **404**: 모델을 찾을 수 없거나 접근 권한이 없음 (본인 소유가 아님)
     - **500**: 모델 삭제 중 서버 내부 오류
     """
@@ -1526,7 +1535,17 @@ async def delete_model(
                 detail=f"Model {model_id} not found or access denied"
             )
 
-        # 2. Surro API에서 모델 삭제
+        # 2. 카탈로그 모델은 모든 사용자에게 보여 지우면 전원에게서 사라진다.
+        #    일반 사용자는 auto-generate 로 본인이 등록했어도 지울 수 없다. admin 은 그대로 삭제한다.
+        if current_user.role != "admin" and any(
+            row[1] for row in model_crud.get_active_mappings_brief(db, [model_id])
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Catalog model {model_id} can only be deleted by admin",
+            )
+
+        # 3. Surro API에서 모델 삭제
         success = await model_service.delete_model(
             model_id=model_id,
             user_info={
@@ -1542,7 +1561,7 @@ async def delete_model(
                 detail=f"Model {model_id} not found in Surro API"
             )
 
-        # 3. Inno DB에서 매핑 삭제
+        # 4. Inno DB에서 매핑 삭제
         model_crud.delete_model_mapping(db, model_id, current_user.member_id)
 
         logger.info(f"Deleted model {model_id} and mapping for user {current_user.member_id}")

@@ -138,3 +138,9 @@ class TokenResponse(BaseModel):
 class ChangePasswordRequest(BaseModel):
     current_password: str
     new_password: str
+
+    @field_validator("new_password")
+    @classmethod
+    def validate_new_password(cls, v):
+        # 회원 생성과 같은 규칙을 쓴다.
+        return _validate_password_value(v)

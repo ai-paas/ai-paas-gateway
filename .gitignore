@@ -5,9 +5,11 @@
 .env.development
 .env.test
 
-# 인증서와 개인키
+# 인증서와 개인키, 클러스터 접속 파일
 *.pem
 *.key
+kubeconfig
+*.kubeconfig
 
 # Python
 __pycache__/

@@ -36,8 +36,12 @@ DB URL의 비밀번호와 상류 계정 비밀번호(`EXTERNAL_API_PASSWORD`, `H
 | `LOG_JSON_FORMAT` | `false` | JSON 라인 포맷 |
 | `LOG_ROTATION_MAX_BYTES` / `LOG_ROTATION_BACKUP_COUNT` | `10485760` / `10` | 로테이션 |
 | `LOG_ACCESS_MASK_PATHS` | auth 3종 | member_id·query 마스킹 경로 |
-| `CORS_ALLOW_ORIGINS` | `*` | `*` / 쉼표 구분 / JSON 배열 지원 |
-| `CORS_ALLOW_ORIGIN_REGEX` | (없음) | IP 대역 등 패턴 허용 |
+| `CORS_ALLOW_ORIGINS` | `*` | `*` / 쉼표 구분 / JSON 배열 지원. 운영(`APP_ENV`가 `dev`가 아님)에서 `CORS_ALLOW_CREDENTIALS=true`이면 프론트 주소를 명시해야 한다. `*`이면 기동 실패 |
+| `CORS_ALLOW_ORIGIN_REGEX` | (없음) | IP 대역 등 패턴 허용. 운영에서 credentials를 켠 채 모든 주소를 받는 패턴(`.*`, `.+` 등)이면 기동 실패 |
+| `CORS_ALLOW_CREDENTIALS` | `true` | 쿠키(refresh token) 전송 허용. 켜 두면 Starlette가 `*` 대신 요청 Origin을 그대로 돌려주므로 위 두 값으로 주소를 좁힌다 |
+| `SECURITY_HSTS_MAX_AGE` | `0` | `Strict-Transport-Security: max-age=<값>`(초). `0`이면 보내지 않는다. 모든 접속이 https이고 같은 호스트에 http 서비스가 없을 때만 켠다. `includeSubDomains`는 붙이지 않는다 |
+
+모든 HTTP 응답에 `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`를 붙인다(`app/main.py`의 `SecurityHeadersMiddleware`). 라우트가 같은 헤더를 이미 정했으면 덮지 않는다.
 
 ### 인증
 

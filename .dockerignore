@@ -119,6 +119,8 @@ Thumbs.db
 **/*.pem
 **/*.key
 **/*.crt
+**/kubeconfig
+**/*.kubeconfig
 
 # Node.js (if any frontend assets)
 node_modules/

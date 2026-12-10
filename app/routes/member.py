@@ -10,6 +10,7 @@ from app.auth import (
     check_member_access
 )
 from app.common.sort import parse_sort, resolve_sort_columns
+from app.config import settings
 from app.cruds import member_crud
 from app.database import get_db
 from app.models.member import Member
@@ -140,10 +141,21 @@ def update_member(
         db: Session = Depends(get_db),
         current_user = Depends(get_current_user)
 ):
-    """member_id로 멤버 정보 수정 (본인 또는 관리자만 가능)"""
+    """member_id로 멤버 정보 수정 (본인 또는 관리자만 가능)
+
+    `password` 는 관리자만 보낼 수 있다(비밀번호 재설정). 일반 사용자가 보내면 400 이며,
+    본인 비밀번호는 현재 비밀번호를 확인하는 `POST /api/v1/auth/change-password` 로 바꾼다.
+    """
     # 권한 검증
     check_member_access(current_user, member_id)
     _reject_admin_only_member_update_fields(member_update, current_user)
+
+    # 토큰만 훔친 사람이 현재 비밀번호 없이 비밀번호를 바꿔 계정을 가로채지 못하게 한다.
+    if "password" in member_update.model_fields_set and getattr(current_user, "role", None) != "admin":
+        raise HTTPException(
+            status_code=400,
+            detail=f"Use POST {settings.API_V1_STR}/auth/change-password to change your password",
+        )
 
     # 기존 멤버 존재 여부 확인
     existing_member = member_crud.get_member(db=db, member_id=member_id, include_inactive=True)

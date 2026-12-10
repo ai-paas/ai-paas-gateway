@@ -220,7 +220,8 @@ class ServiceService:
                 payload["tags"] = tags
 
             logger.info(f"Creating service at: {url}")
-            logger.info(f"Payload: {payload}")
+            # 사용자가 쓴 이름과 설명이 들어 있어 DEBUG 에만 남긴다
+            logger.debug(f"Payload: {payload}")
 
             response = await self._make_authenticated_request(
                 "POST", url, user_info=user_info, json=payload
@@ -231,7 +232,8 @@ class ServiceService:
                 return ExternalServiceResponse(**service_data)
             else:
                 error_detail = response.text
-                logger.error(f"Service creation failed: {error_detail}")
+                logger.error(f"Service creation failed: status={response.status_code}")
+                logger.debug(f"Service creation failed body: {error_detail}")
                 raise HTTPException(
                     status_code=response.status_code,
                     detail=f"Failed to create service: {error_detail}"
@@ -324,7 +326,8 @@ class ServiceService:
             )
 
             logger.info(f"Response status: {response.status_code}")
-            logger.info(f"Response body: {response.text[:500]}")  # 처음 500자만
+            # 상류 응답 본문은 DEBUG 에만 남긴다 (처음 500자만)
+            logger.debug(f"Response body: {response.text[:500]}")
 
             if response.status_code == 200:
                 service_data = response.json()
@@ -333,7 +336,8 @@ class ServiceService:
                 logger.warning(f"Service {service_id} not found in external API")
                 return None
             else:
-                logger.error(f"Unexpected status code: {response.status_code}, body: {response.text}")
+                logger.error(f"Unexpected status code: {response.status_code}")
+                logger.debug(f"Unexpected status body: {response.text}")
                 raise HTTPException(
                     status_code=response.status_code,
                     detail=f"Failed to get service: {response.text}"
@@ -375,7 +379,7 @@ class ServiceService:
                 payload["tags"] = tags
 
             logger.info(f"Updating service at: {url}")
-            logger.info(f"Update data: {payload}")
+            logger.debug(f"Update data: {payload}")
 
             response = await self._make_authenticated_request(
                 "PUT", url, user_info=user_info, json=payload

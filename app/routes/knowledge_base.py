@@ -9,6 +9,7 @@ from app.auth import get_current_admin_user, get_current_user
 from app.common.kb_attempt_token import attach_token, attempt_token
 from app.common.sort import parse_sort, resolve_sort_columns
 from app.cruds.knowledge_base import knowledge_base_crud
+from app.cruds.model import model_crud
 from app.database import get_db
 from app.models.knowledge_base import AttemptState, KnowledgeBase
 from app.schemas.knowledge_base import (
@@ -152,6 +153,8 @@ KB가 만들어진 뒤에야 검색 불가·임베딩 과다 청킹으로 드러
 `Deployment not found`를 반환하고 KB는 생성되지 않는다.
 `GET /api/v1/models?model_type_id={embedding_type_id}` 결과에는 미배포 모델도 포함되므로
 운영에서 검증된 모델만 선택지에 노출할 것.
+현재 로그인 사용자 기준 gateway DB 매핑으로 본인 커스텀 모델과 카탈로그 모델만 쓸 수 있다.
+다른 사용자의 커스텀 모델이면 404를 반환하고 업스트림을 호출하지 않는다(게이트웨이 매핑이 없는 모델은 허용, admin 제외).
 - **file** (UploadFile, required): 업로드할 문서 파일
     - **지원 파일 타입**:
       - PDF: `.pdf`
@@ -177,6 +180,7 @@ KB가 만들어진 뒤에야 검색 불가·임베딩 과다 청킹으로 드러
 ## Errors
 - 400: 유효하지 않은 요청 또는 필수 파라미터 누락
 - 401: 인증되지 않은 사용자
+- 404: `embedding_model_id`가 다른 사용자의 커스텀 모델 (업스트림 호출 전 거부)
 - 500: Knowledge Base 생성 중 서버 내부 오류
 - 502: 지식베이스 서비스와 통신 중 오류 (요청 도중 연결 끊김 등). 504와 마찬가지로 업스트림에서
   생성이 완료됐을 수 있으므로 바로 재시도하지 말고 잠시 뒤 목록을 새로고침할 것.
@@ -630,6 +634,13 @@ async def create_knowledge_base(
 ):
     """지식베이스 생성 (파일 업로드)"""
     user_info = _user_info(current_user)
+
+    # 임베딩 모델도 워크플로우 참조 검사와 같은 규칙으로 본다. MLOps 는 모델 소유권을 검사하지 않으므로
+    # 남의 커스텀 모델은 MLOps 를 부르기 전에 404 로 숨긴다. admin 은 검사하지 않는다.
+    if current_user.role != "admin" and model_crud.get_hidden_model_ids(
+        db, [embedding_model_id], current_user.member_id
+    ):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Model not found: {embedding_model_id}")
 
     # 시도 레코드를 MLOps 호출 전에 남긴다. 응답을 받지 못해도 소유자와 복구 후보가 남는다.
     attempt_id, token = knowledge_base_crud.create_attempt(

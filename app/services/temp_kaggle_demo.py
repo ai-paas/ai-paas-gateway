@@ -266,8 +266,10 @@ def get_demo_model_files(db: Session, model_id: int, member_id: str) -> List[Mod
 
 
 def _sign(model_id: int, expires: int) -> str:
+    # JWT 서명키를 그대로 쓰지 않고 이 링크 전용 키를 파생한다. 같은 비밀값의 다른 용도 서명과 섞이지 않게 한다.
+    key = hmac.new(settings.JWT_SECRET_KEY.encode(), b"kaggle-demo-download", hashlib.sha256).digest()
     message = f"{DEMO_KEY}:{model_id}:{expires}".encode()
-    return hmac.new(settings.JWT_SECRET_KEY.encode(), message, hashlib.sha256).hexdigest()
+    return hmac.new(key, message, hashlib.sha256).hexdigest()
 
 
 def _public_base_url(request: Request) -> str:
@@ -302,7 +304,8 @@ def issue_download_url(
 
 async def stream_download(db: Session, model_id: int, expires: int, sig: str) -> StreamingResponse:
     """서명이 맞으면 hub 다운로드 응답을 그대로 흘려보낸다. 인증 헤더 없는 브라우저 이동용이라 서명이 유일한 보호다."""
-    if expires < time.time() or not hmac.compare_digest(sig, _sign(model_id, expires)):
+    # str 끼리 비교하면 ASCII 가 아닌 sig 에서 TypeError(500)가 난다. bytes 로 바꿔 같은 403 으로 끝낸다.
+    if expires < time.time() or not hmac.compare_digest(sig.encode(), _sign(model_id, expires).encode()):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid or expired download link")
 
     row = db.query(Model).filter(

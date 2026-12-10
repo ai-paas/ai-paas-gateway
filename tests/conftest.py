@@ -19,6 +19,8 @@ for _name in ("PROXY_TARGET_BASE_URL", "HUB_CONNECT_TARGET_BASE_URL", "ANY_CLOUD
 os.environ["JWT_SECRET_KEY"] = secrets.token_urlsafe(48)
 # Any Cloud 라우트는 플래그가 꺼져 있으면 503 이다. 상류는 위에서 닫힌 포트로 돌렸으니 켜도 밖으로 나가지 않는다.
 os.environ["ANY_CLOUD_ENABLED"] = "true"
+# 운영 판정(APP_ENV 없음)에서 CORS "*" 와 credentials 를 함께 쓰면 기동을 막는다. .env 값과 상관없이 시험용 주소 하나로 둔다.
+os.environ["CORS_ALLOW_ORIGINS"] = "http://testserver"
 
 import pytest
 from sqlalchemy import create_engine, event

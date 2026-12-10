@@ -87,10 +87,22 @@ def configure_logging() -> None:
     console_handler.setFormatter(formatter)
     root_logger.addHandler(console_handler)
 
+    # 비root 컨테이너에 소스를 볼륨으로 붙이면 로그 폴더에 못 쓸 수 있다. 그때는 기동을 막지 않고 콘솔 로그만 쓴다
+    file_handlers: list[RotatingFileHandler] = []
     if settings.LOG_FILE_ENABLED:
-        log_dir.mkdir(parents=True, exist_ok=True)
-        root_logger.addHandler(_create_file_handler(log_dir / "app.log", log_level, formatter))
-        root_logger.addHandler(_create_file_handler(log_dir / "error.log", logging.ERROR, formatter))
+        try:
+            log_dir.mkdir(parents=True, exist_ok=True)
+            file_handlers.append(_create_file_handler(log_dir / "app.log", log_level, formatter))
+            file_handlers.append(_create_file_handler(log_dir / "error.log", logging.ERROR, formatter))
+            if settings.LOG_ACCESS_ENABLED:
+                file_handlers.append(_create_file_handler(log_dir / "access.log", logging.INFO, formatter))
+        except OSError as exc:
+            for handler in file_handlers:
+                handler.close()
+            file_handlers = []
+            root_logger.warning("LOG_DIR %s is not writable, file logging disabled (console only): %s", log_dir, exc)
+    for handler in file_handlers[:2]:
+        root_logger.addHandler(handler)
 
     access_logger = logging.getLogger("app.access")
     access_logger.setLevel(logging.INFO)
@@ -98,9 +110,8 @@ def configure_logging() -> None:
     access_logger.propagate = False
 
     if settings.LOG_ACCESS_ENABLED:
-        if settings.LOG_FILE_ENABLED:
-            log_dir.mkdir(parents=True, exist_ok=True)
-            access_logger.addHandler(_create_file_handler(log_dir / "access.log", logging.INFO, formatter))
+        if file_handlers:
+            access_logger.addHandler(file_handlers[2])
         else:
             access_handler = logging.StreamHandler()
             access_handler.setLevel(logging.INFO)

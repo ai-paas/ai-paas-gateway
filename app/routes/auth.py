@@ -235,7 +235,10 @@ def change_password(
         current_user=Depends(get_current_user),
         db: Session = Depends(get_db)
 ):
-    """비밀번호 변경"""
+    """비밀번호 변경 (현재 로그인 사용자 본인)
+
+    현재 비밀번호가 틀리면 400. 새 비밀번호는 회원 생성과 같은 규칙(8~16자, 영문 대소문자, 숫자, 특수문자 포함)이며 어기면 422.
+    """
     if not AuthService.verify_password(password_data.current_password, current_user.password_hash):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

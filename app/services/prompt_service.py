@@ -219,7 +219,8 @@ class PromptService:
                 payload["prompt_variable"] = prompt_variable
 
             logger.info(f"Creating prompt at: {url}")
-            logger.info(f"Payload: {payload}")
+            # 프롬프트 본문이 들어 있어 DEBUG 에만 남긴다
+            logger.debug(f"Payload: {payload}")
 
             response = await self._make_authenticated_request(
                 "POST", url, user_info=user_info, json=payload
@@ -230,7 +231,8 @@ class PromptService:
                 return ExternalPromptResponse(**prompt_data)
             else:
                 error_detail = response.text
-                logger.error(f"Prompt creation failed: {error_detail}")
+                logger.error(f"Prompt creation failed: status={response.status_code}")
+                logger.debug(f"Prompt creation failed body: {error_detail}")
                 raise HTTPException(
                     status_code=response.status_code,
                     detail=f"Failed to create prompt: {error_detail}"
@@ -321,7 +323,8 @@ class PromptService:
             )
 
             logger.info(f"Response status: {response.status_code}")
-            logger.info(f"Response body: {response.text[:500]}")
+            # 응답 본문에 프롬프트 내용이 들어 있어 DEBUG 에만 남긴다
+            logger.debug(f"Response body: {response.text[:500]}")
 
             if response.status_code == 200:
                 prompt_data = response.json()
@@ -330,7 +333,8 @@ class PromptService:
                 logger.warning(f"Prompt {prompt_id} not found in external API")
                 return None
             else:
-                logger.error(f"Unexpected status code: {response.status_code}, body: {response.text}")
+                logger.error(f"Unexpected status code: {response.status_code}")
+                logger.debug(f"Unexpected status body: {response.text}")
                 raise HTTPException(
                     status_code=response.status_code,
                     detail=f"Failed to get prompt: {response.text}"
@@ -372,7 +376,7 @@ class PromptService:
 
             if current_response.status_code == 200:
                 current_data = current_response.json()
-                logger.info(f"Current prompt data: {current_data}")
+                logger.debug(f"Current prompt data: {current_data}")
             else:
                 logger.warning(f"Could not fetch current prompt: {current_response.status_code}")
 
@@ -389,25 +393,26 @@ class PromptService:
                 payload["prompt_variable"] = prompt_variable
 
             logger.info(f"Updating prompt at: {url}")
-            logger.info(f"Update payload: {payload}")
+            # payload 와 응답 본문에 프롬프트 내용이 들어 있어 DEBUG 에만 남긴다
+            logger.debug(f"Update payload: {payload}")
 
             response = await self._make_authenticated_request(
                 "PUT", url, user_info=user_info, json=payload
             )
 
             logger.info(f"Update response status: {response.status_code}")
-            logger.info(f"Update response body: {response.text}")
+            logger.debug(f"Update response body: {response.text}")
 
             if response.status_code == 200:
                 updated_data = response.json()
-                logger.info(f"Updated prompt data: {updated_data}")
+                logger.debug(f"Updated prompt data: {updated_data}")
 
                 # 업데이트 전후 비교
                 if current_response.status_code == 200:
                     if current_data.get('name') == updated_data.get('name'):
                         logger.warning("⚠️  Name was NOT updated!")
                     else:
-                        logger.info(f"✓ Name updated: {current_data.get('name')} -> {updated_data.get('name')}")
+                        logger.debug(f"✓ Name updated: {current_data.get('name')} -> {updated_data.get('name')}")
 
                     if current_data.get('content') == updated_data.get('content'):
                         logger.warning("⚠️  Content was NOT updated!")
@@ -421,7 +426,8 @@ class PromptService:
                 return None
             else:
                 error_detail = response.text
-                logger.error(f"Failed to update prompt: status={response.status_code}, body={error_detail}")
+                logger.error(f"Failed to update prompt: status={response.status_code}")
+                logger.debug(f"Failed to update prompt body: {error_detail}")
                 raise HTTPException(
                     status_code=response.status_code,
                     detail=f"Failed to update prompt: {error_detail}"
