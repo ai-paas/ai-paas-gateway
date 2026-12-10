@@ -64,7 +64,8 @@ def _backend_ws_base() -> str:
     if base.startswith("https://"):
         return "wss://" + base[len("https://"):]
     if base.startswith("http://"):
-        return "ws://" + base[len("http://"):]
+        # 백엔드 주소의 scheme 을 그대로 따른다. 운영에서 루프백이 아닌 평문 주소는 기동 검사(app/config.py)가 막는다.
+        return "ws://" + base[len("http://"):]  # nosemgrep: detect-insecure-websocket
     return base
 
 
@@ -219,6 +220,31 @@ def _validate_kubernetes_resource_type(resource_type: str) -> str:
             detail="Kubernetes resource type is not allowed",
         )
     return resource_type
+
+
+# 일반 사용자에게도 열린 조회 라우트에서 admin 만 읽는 kind. configmap 에는 접속 정보와 비밀번호가
+# 평문으로 들어가는 일이 많다(F-03).
+_ADMIN_READ_KUBERNETES_RESOURCE_TYPES = {"configmaps"}
+
+
+def _ensure_kubernetes_kind_readable(resource_type: str, current_user: Member) -> None:
+    if resource_type in _ADMIN_READ_KUBERNETES_RESOURCE_TYPES and current_user.role != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Kubernetes resource type requires admin",
+        )
+
+
+def _require_admin_for_credential_id(credential_id: Optional[str], current_user: Member) -> None:
+    """저장된 클라우드 자격으로 상류 호출을 일으키는 credentialId 는 admin 만 쓴다.
+
+    자격 관리와 VM 생성이 admin 전용이라 일반 사용자에게는 이 값이 필요 없다(F-19).
+    """
+    if credential_id and current_user.role != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="credentialId requires admin",
+        )
 
 # 클러스터 목록 조회 API
 @router_cluster.get("/clusters", response_model=AnyCloudPagedResponse)
@@ -778,9 +804,9 @@ async def get_prometheus_query(
         time: Optional[str] = Query(None, description="평가 시각 (RFC3339 또는 unix ts, 미지정 시 현재)"),
         timeout: Optional[str] = Query(None, description="평가 timeout (예: \"30s\")"),
         limit: Optional[int] = Query(None, description="결과 행 제한", ge=1),
-        current_user: Member = Depends(get_current_user)
+        current_user: Member = Depends(get_current_admin_user)
 ):
-    """Prometheus instant query
+    """Prometheus instant query (관리자 전용. 일반 사용자는 표준 지표 `/monit/{cluster_name}/standard/{metric}` 사용)
 
     클러스터에 모니터링 애드온이 설치돼 있어야 동작.
     """
@@ -819,9 +845,9 @@ async def get_prometheus_query(
 async def post_prometheus_multi_query(
         cluster_name: str = Path(..., description="대상 클러스터 이름", examples=["on-prem-01"]),
         body: PrometheusMultiQueryRequest = Body(...),
-        current_user: Member = Depends(get_current_user)
+        current_user: Member = Depends(get_current_admin_user)
 ):
-    """Prometheus N PromQL 병렬 fan-out — 모니터링 페이지의 다중 요청을 1 요청으로 묶기 위한 batch."""
+    """Prometheus N PromQL 병렬 fan-out — 모니터링 페이지의 다중 요청을 1 요청으로 묶기 위한 batch. 원문 PromQL 이라 관리자 전용."""
     try:
         user_info = _create_user_info_dict(current_user)
         queries = [q.model_dump(exclude_none=True) for q in body.queries]
@@ -849,9 +875,9 @@ async def get_prometheus_query_range(
         step: str = Query(..., description="구간 간격 (예: \"60s\", \"5m\")", examples=["60s"]),
         timeout: Optional[str] = Query(None, description="평가 timeout"),
         limit: Optional[int] = Query(None, description="결과 행 제한", ge=1),
-        current_user: Member = Depends(get_current_user)
+        current_user: Member = Depends(get_current_admin_user)
 ):
-    """Prometheus range query"""
+    """Prometheus range query (원문 PromQL 이라 관리자 전용)"""
     try:
         user_info = _create_user_info_dict(current_user)
         query_params: Dict[str, Any] = {
@@ -926,6 +952,7 @@ async def get_kubernetes_resource(
     """
     try:
         resource_type = _validate_kubernetes_resource_type(resource_type)
+        _ensure_kubernetes_kind_readable(resource_type, current_user)
         user_info = _create_user_info_dict(current_user)
 
         response = await any_cloud_service.get_kubernetes_resource(
@@ -965,6 +992,7 @@ async def get_kubernetes_resource_name(
     """
     try:
         resource_type = _validate_kubernetes_resource_type(resource_type)
+        _ensure_kubernetes_kind_readable(resource_type, current_user)
         user_info = _create_user_info_dict(current_user)
 
         response = await any_cloud_service.get_kubernetes_resource_name(
@@ -1001,6 +1029,7 @@ async def list_kubernetes_resource_events(
     """
     try:
         resource_type = _validate_kubernetes_resource_type(resource_type)
+        _ensure_kubernetes_kind_readable(resource_type, current_user)
         user_info = _create_user_info_dict(current_user)
         return await any_cloud_service.get_kubernetes_resource_events(
             resource_type=resource_type,
@@ -1783,6 +1812,7 @@ async def get_provider_regions(
 ):
     """CSP 별 region 목록 조회 — credentialId 등 query 필터 그대로 forward."""
     try:
+        _require_admin_for_credential_id(request.query_params.get("credentialId"), current_user)
         user_info = _create_user_info_dict(current_user)
         # credentialId 를 넘기지 않으면 백엔드가 환경변수 fallback 으로 떨어져, 등록한
         # 자격증명이 있어도 리전 목록이 비어 나온다.
@@ -1807,6 +1837,7 @@ async def get_provider_specs(
 ):
     """CSP 별 VM spec 목록 — region 등 query 필터 그대로 forward."""
     try:
+        _require_admin_for_credential_id(request.query_params.get("credentialId"), current_user)
         user_info = _create_user_info_dict(current_user)
         query_params = dict(request.query_params)
         return await any_cloud_service.get_provider_specs(
@@ -1833,6 +1864,7 @@ async def get_provider_config_schema(
 ):
     """CSP 별 클러스터 설정 스키마 조회"""
     try:
+        _require_admin_for_credential_id(credentialId, current_user)
         user_info = _create_user_info_dict(current_user)
         return await any_cloud_service.get_provider_config_schema(
             provider=provider, user_info=user_info, credentialId=credentialId, region=region)
@@ -1873,6 +1905,7 @@ async def get_provider_images(
 ):
     """CSP 별 OS 이미지 목록 조회"""
     try:
+        _require_admin_for_credential_id(request.query_params.get("credentialId"), current_user)
         user_info = _create_user_info_dict(current_user)
         query_params = dict(request.query_params)
         return await any_cloud_service.get_provider_images(
@@ -3222,9 +3255,9 @@ async def get_pod_logs(
         pod_name: str = Path(..., description="파드 이름"),
         clusterName: str = Query(..., description="클러스터 이름"),
         namespace: str = Query("", description="네임스페이스"),
-        current_user: Member = Depends(get_current_user)
+        current_user: Member = Depends(get_current_admin_user)
 ):
-    """파드 로그 (text/plain — SSE 아닌 단일 조회)"""
+    """파드 로그 (text/plain — SSE 아닌 단일 조회). 어느 클러스터, 네임스페이스든 읽히므로 관리자 전용."""
     try:
         user_info = _create_user_info_dict(current_user)
         # 컨트롤 query 제외

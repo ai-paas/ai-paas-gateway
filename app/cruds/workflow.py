@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.database import commit_or_rollback
 from app.models.base import REGISTERED_VIA_AUTO
-from app.models.workflow import Workflow
+from app.models.workflow import Workflow, WorkflowTemplate
 
 
 class WorkflowCRUD:
@@ -261,6 +261,24 @@ class WorkflowCRUD:
         if deleted_count:
             db.commit()
         return deleted_count
+
+    # ── 템플릿 작성자 매핑 ─────────────────────────────────────────────
+
+    def get_template_owner(self, db: Session, surro_template_id: str) -> Optional[str]:
+        row = db.query(WorkflowTemplate).filter(
+            WorkflowTemplate.surro_template_id == surro_template_id
+        ).first()
+        return row.created_by if row else None
+
+    def record_template_owner(self, db: Session, surro_template_id: str, member_id: str) -> None:
+        db.add(WorkflowTemplate(surro_template_id=surro_template_id, created_by=member_id))
+        commit_or_rollback(db)
+
+    def delete_template_owner(self, db: Session, surro_template_id: str) -> None:
+        db.query(WorkflowTemplate).filter(
+            WorkflowTemplate.surro_template_id == surro_template_id
+        ).delete(synchronize_session=False)
+        commit_or_rollback(db)
 
 
 # 전역 CRUD 인스턴스

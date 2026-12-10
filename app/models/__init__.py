@@ -13,4 +13,4 @@ from .model import Model
 from .model_improvement import ModelImprovement
 from .prompt import Prompt
 from .service import Service
-from .workflow import Workflow
+from .workflow import Workflow, WorkflowTemplate

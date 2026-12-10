@@ -6,7 +6,19 @@ DB 전략:
 - 선택: TEST_DATABASE_URL 환경변수로 PostgreSQL 전환 가능
 """
 import os
+import secrets
 from contextlib import contextmanager
+
+# 테스트가 로컬 .env 의 개발 DB와 상류 서버로 실제 연결하지 않게 app 을 import 하기 전에 덮는다.
+# app.config 의 load_dotenv 는 이미 있는 환경 변수를 덮지 않는다. 127.0.0.1:9 는 닫힌 포트라 바로 거부된다.
+# app.database 의 엔진(SessionLocal)은 빈 메모리 SQLite 가 되고, 테스트 DB는 아래 _engine 이 따로 만든다.
+os.environ["DATABASE_URL"] = "sqlite://"
+for _name in ("PROXY_TARGET_BASE_URL", "HUB_CONNECT_TARGET_BASE_URL", "ANY_CLOUD_TARGET_BASE_URL"):
+    os.environ[_name] = "http://127.0.0.1:9"
+# 서명키도 .env 의 실제 값 대신 실행마다 새로 만든 값을 쓴다. .env 가 없는 깨끗한 checkout 에서도 app 을 불러올 수 있다.
+os.environ["JWT_SECRET_KEY"] = secrets.token_urlsafe(48)
+# Any Cloud 라우트는 플래그가 꺼져 있으면 503 이다. 상류는 위에서 닫힌 포트로 돌렸으니 켜도 밖으로 나가지 않는다.
+os.environ["ANY_CLOUD_ENABLED"] = "true"
 
 import pytest
 from sqlalchemy import create_engine, event

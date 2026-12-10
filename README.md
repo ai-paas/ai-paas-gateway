@@ -14,12 +14,13 @@ FastAPI 기반 AI PaaS 게이트웨이. 외부 AI 플랫폼(MLOps/Surro, [Hub Co
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-cp .env.example .env             # DATABASE_URL, JWT_SECRET_KEY는 필수
+cp .env.example .env             # DATABASE_URL, JWT_SECRET_KEY는 필수, 로컬 개발이면 APP_ENV=dev
+python -c "import secrets; print(secrets.token_urlsafe(48))"   # JWT_SECRET_KEY 값 생성
 alembic upgrade head
 uvicorn app.main:app --reload
 ```
 
-기동 후 <http://localhost:8000/docs>에서 Swagger UI로 전체 API를 확인할 수 있다. `./run.sh`는 의존성 설치 → 마이그레이션 → 서버 실행을 한 번에 수행한다.
+`JWT_SECRET_KEY`가 32바이트 미만이거나 예시값이면 기동하지 않는다. `APP_ENV=dev`일 때만 <http://localhost:8000/docs>(Swagger UI), `/redoc`, `/api/v1/openapi.json`이 열린다. `APP_ENV`를 비우면 운영으로 보고 세 경로를 닫는다. `./run.sh`는 의존성 설치 → 마이그레이션 → 서버 실행을 한 번에 수행한다.
 
 Docker로 띄우려면:
 

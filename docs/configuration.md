@@ -9,12 +9,24 @@
 | 변수 | 설명 |
 |---|---|
 | `DATABASE_URL` | PostgreSQL 접속 URL (`postgresql://<user>:<pw>@<host>:5432/<db>`) |
-| `JWT_SECRET_KEY` | JWT 서명 키 (32자 이상 권장) |
+| `JWT_SECRET_KEY` | JWT 서명 키. 32바이트 이상 무작위 값. 비었거나 짧거나 예시값(`change-me`, `example` 등)이거나 반복 문자면 기동 실패. 생성: `python -c "import secrets; print(secrets.token_urlsafe(48))"`. `APP_ENV=dev`이고 비어 있으면 재시작마다 바뀌는 임시 키를 쓴다 |
+
+DB URL의 비밀번호와 상류 계정 비밀번호(`EXTERNAL_API_PASSWORD`, `HUB_CONNECT_API_PASSWORD`)도 예시값이면 기동 실패한다.
+
+### DB
+
+| 변수 | 기본값 | 설명 |
+|---|---|---|
+| `MIGRATION_DATABASE_URL` | (없음) | alembic 전용 DDL 권한 계정. 있으면 마이그레이션이 `DATABASE_URL` 대신 쓴다. 운영 앱 환경에는 두지 않고, 앱 계정은 DDL 권한이 없는 역할로 둔다 |
+| `DB_STATEMENT_TIMEOUT_MS` | `30000` | 앱 PostgreSQL 세션의 `statement_timeout`(밀리초). `0`이면 끈다. 마이그레이션에는 걸리지 않는다 |
+
+다른 호스트의 DB에 접속하면 `DATABASE_URL`에 `?sslmode=require` 이상을 붙인다.
 
 ### API / 로깅 / CORS
 
 | 변수 | 기본값 | 설명 |
 |---|---|---|
+| `APP_ENV` | (없음) | `dev`일 때만 개발 모드. `/docs`, `/redoc`, `/api/v1/openapi.json`을 열고 JWT 임시 키를 허용한다. 비우거나 다른 값이면 운영으로 본다 |
 | `API_V1_STR` | `/api/v1` | API prefix |
 | `HOST` / `PORT` | `0.0.0.0` / `8000` | 바인딩 |
 | `DEBUG` | `false` | reload 여부 |
@@ -60,6 +72,7 @@
 | `ANY_CLOUD_ENABLED` | `false` | Any Cloud 스위치. `false`면 `/api/v1/any-cloud/*` 전체가 503 |
 | `ANY_CLOUD_TARGET_BASE_URL` | (없음) | Any Cloud endpoint (활성 시 필수) |
 | `ANY_CLOUD_TARGET_WS_URL` | (없음) | pod exec WebSocket 대상. 비우면 `TARGET_BASE_URL`의 scheme만 `ws`/`wss`로 치환 |
+| `ANY_CLOUD_ALLOW_PLAINTEXT_BACKEND` | `false` | 운영(`APP_ENV`가 `dev`가 아님)에서는 위 두 주소가 `http`/`ws`이면 루프백만 허용하고 그 밖은 기동을 거부한다. 평문을 알고 쓸 때만 `true` |
 | `ANY_CLOUD_TIMEOUT` / `_CONNECT_TIMEOUT` | `30.0` / `5.0` | 타임아웃(초) |
 | `ANY_CLOUD_MAX_CONNECTIONS` / `_MAX_KEEPALIVE_CONNECTIONS` | `100` / `20` | httpx 풀 |
 

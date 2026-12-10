@@ -1,0 +1,143 @@
+# 패턴은 빌드 컨텍스트 루트 기준이다. 하위 폴더까지 막으려면 **/ 를 붙인다.
+
+# Git
+.git
+.gitignore
+
+# Docker
+Dockerfile*
+docker-compose*.yml
+.dockerignore
+
+# Documentation
+*.md
+LICENSE
+docs/
+
+# 로컬 전용 데이터와 산출물 (DB 덤프, 임시 복사본, 로컬 스크립트와 백업)
+backups/
+temp/
+scripts/local/
+
+# AI 에이전트와 IDE 설정 (워크트리 사본 포함)
+.claude/
+.kiro/
+.junie/
+
+# Environment variables
+**/.env*
+!.env.example
+
+# Python
+**/__pycache__/
+**/*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+env.bak/
+venv.bak/
+
+# PyCharm
+.idea/
+
+# VSCode
+.vscode/
+
+# Testing
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.nox/
+.cache
+nosetests.xml
+coverage.xml
+*.cover
+*.py,cover
+.hypothesis/
+
+# Logs
+**/*.log
+**/*.log.[0-9]*
+logs/
+log/
+
+# Database
+**/*.db
+**/*.sqlite
+**/*.sqlite3
+
+# OS generated files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# Temporary files
+*.tmp
+*.temp
+.cache/
+.pytest_cache/
+
+# IDE
+*.swp
+*.swo
+*~
+
+# Backup files
+*.bak
+*.backup
+
+# SSL certificates
+**/*.pem
+**/*.key
+**/*.crt
+
+# Node.js (if any frontend assets)
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Jupyter Notebook
+.ipynb_checkpoints
+
+# IPython
+profile_default/
+ipython_config.py
+
+# Local development
+.env.local
+.env.development
+.env.test
+.env.production
+
+# Alembic (keep versions but exclude local config)
+alembic.ini.local

@@ -1,9 +1,58 @@
+import ipaddress
 import json
+import logging
 import os
+import re
+import secrets
+from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
 
 load_dotenv()
+
+logger = logging.getLogger(__name__)
+
+# .env.example 이나 문서의 예시값. 값 일부(change-me, example 등)나 값 전체(secret, admin 등)로 판단한다.
+_PLACEHOLDER_RE = re.compile(
+    r"change.?me|example|placeholder|^<.*>$|^\$\{.*\}$|^(secret|password|admin|test|dev)$",
+    re.IGNORECASE,
+)
+_SIGNING_KEY_HINT = 'generate one with: python -c "import secrets; print(secrets.token_urlsafe(48))"'
+
+
+def validate_signing_key(name: str, value: str | None) -> None:
+    """서명키는 32바이트 이상 무작위 값만 받는다(HS256, RFC 7518 3.2). 오류에 값은 넣지 않는다."""
+    if not value:
+        raise ValueError(f"{name} environment variable is required; {_SIGNING_KEY_HINT}")
+    if len(value.encode()) < 32:
+        raise ValueError(f"{name} must be at least 32 bytes of random data; {_SIGNING_KEY_HINT}")
+    if _PLACEHOLDER_RE.search(value) or len(set(value)) < 8:
+        raise ValueError(f"{name} looks like a placeholder or repeated characters; {_SIGNING_KEY_HINT}")
+
+
+def reject_placeholder(name: str, value: str | None) -> None:
+    """상류 계정 비밀번호처럼 길이를 정할 수 없는 값은 예시값만 거부한다."""
+    if value and _PLACEHOLDER_RE.search(value):
+        raise ValueError(f"{name} looks like a placeholder value")
+
+
+def require_tls_unless_loopback(name: str, url: str | None) -> None:
+    """평문(http, ws) 주소는 같은 서버 안(루프백)일 때만 받는다. 오류에 주소는 넣지 않는다."""
+    if not url:
+        return
+    parts = urlsplit(url.strip())
+    if parts.scheme not in ("http", "ws"):
+        return
+    host = parts.hostname or ""
+    try:
+        loopback = ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        loopback = host == "localhost"
+    if not loopback:
+        raise ValueError(
+            f"{name} sends plaintext {parts.scheme} to a non-loopback host; use https/wss, "
+            "or set ANY_CLOUD_ALLOW_PLAINTEXT_BACKEND=true to accept it"
+        )
 
 
 def _get_bool(name: str, default: bool = False) -> bool:
@@ -31,7 +80,11 @@ def _get_list(name: str, default: list[str] | None = None) -> list[str]:
 
 
 class Settings:
+    # 운영 여부는 fail-closed 로 판정한다. APP_ENV=dev 를 명시한 경우만 개발 모드다.
+    APP_ENV: str = os.getenv("APP_ENV", "").strip().lower()
     DATABASE_URL: str = os.getenv("DATABASE_URL")
+    # 앱 DB 세션의 statement_timeout(밀리초). 0 이면 끈다. 마이그레이션(alembic)에는 걸리지 않는다.
+    DB_STATEMENT_TIMEOUT_MS: int = int(os.getenv("DB_STATEMENT_TIMEOUT_MS", "30000"))
 
     API_V1_STR: str = os.getenv("API_V1_STR", "/api/v1")
     PROJECT_NAME: str = os.getenv("PROJECT_NAME", "AIPaaS Gateway Management API")
@@ -160,17 +213,25 @@ class Settings:
     ANY_CLOUD_TARGET_BASE_URL: str = os.getenv("ANY_CLOUD_TARGET_BASE_URL", "")
     # 비워두면 TARGET_BASE_URL 의 scheme 만 ws/wss 로 바꿔 사용. WS 만 다른 호스트일 때 지정.
     ANY_CLOUD_TARGET_WS_URL: str = os.getenv("ANY_CLOUD_TARGET_WS_URL", "")
+    # 운영에서 루프백이 아닌 평문(http, ws) 주소를 쓰려면 true 로 명시한다. 관리자 셸 트래픽이 평문으로 나간다.
+    ANY_CLOUD_ALLOW_PLAINTEXT_BACKEND: bool = _get_bool("ANY_CLOUD_ALLOW_PLAINTEXT_BACKEND", False)
     ANY_CLOUD_TIMEOUT: float = float(os.getenv("ANY_CLOUD_TIMEOUT", "30.0"))
     ANY_CLOUD_CONNECT_TIMEOUT: float = float(os.getenv("ANY_CLOUD_CONNECT_TIMEOUT", "5.0"))
     ANY_CLOUD_MAX_CONNECTIONS: int = int(os.getenv("ANY_CLOUD_MAX_CONNECTIONS", "100"))
     ANY_CLOUD_MAX_KEEPALIVE_CONNECTIONS: int = int(os.getenv("ANY_CLOUD_MAX_KEEPALIVE_CONNECTIONS", "20"))
 
     def __init__(self):
+        self.IS_DEV = self.APP_ENV == "dev"
+
         if not self.DATABASE_URL:
             raise ValueError("DATABASE_URL environment variable is required")
+        reject_placeholder("DATABASE_URL password", urlsplit(self.DATABASE_URL).password)
 
-        if not self.JWT_SECRET_KEY:
-            raise ValueError("JWT_SECRET_KEY environment variable is required")
+        if not self.JWT_SECRET_KEY and self.IS_DEV:
+            # 개발 모드에서만 임시 키를 쓴다. 재시작하면 바뀌어 발급한 토큰이 모두 무효가 된다.
+            self.JWT_SECRET_KEY = secrets.token_urlsafe(48)
+            logger.warning("APP_ENV=dev and JWT_SECRET_KEY is not set: using a temporary random key")
+        validate_signing_key("JWT_SECRET_KEY", self.JWT_SECRET_KEY)
 
         if self.AUTH_REFRESH_COOKIE_SAMESITE not in {"lax", "strict", "none"}:
             raise ValueError(
@@ -188,6 +249,7 @@ class Settings:
                 raise ValueError("EXTERNAL_API_USERNAME is required when PROXY_ENABLED is true")
             if not self.EXTERNAL_API_PASSWORD:
                 raise ValueError("EXTERNAL_API_PASSWORD is required when PROXY_ENABLED is true")
+            reject_placeholder("EXTERNAL_API_PASSWORD", self.EXTERNAL_API_PASSWORD)
 
         # 시도가 abandoned 로 포기된 뒤에야 정리가 손대야 한다. 뒤집히면 복구 가능한 KB가
         # 복구 기회를 얻기 전에 삭제된다.
@@ -211,6 +273,15 @@ class Settings:
                 raise ValueError("HUB_CONNECT_API_USERNAME is required when HUB_CONNECT_ENABLED is true")
             if not self.HUB_CONNECT_API_PASSWORD:
                 raise ValueError("HUB_CONNECT_API_PASSWORD is required when HUB_CONNECT_ENABLED is true")
+            reject_placeholder("HUB_CONNECT_API_PASSWORD", self.HUB_CONNECT_API_PASSWORD)
+
+        # Any Cloud 관리자 셸 WebSocket 도 이 주소로 나간다. 운영에서 평문은 루프백만 허용한다.
+        if self.ANY_CLOUD_ENABLED and not self.IS_DEV:
+            if self.ANY_CLOUD_ALLOW_PLAINTEXT_BACKEND:
+                logger.warning("ANY_CLOUD_ALLOW_PLAINTEXT_BACKEND=true: Any Cloud traffic may be sent in plaintext")
+            else:
+                require_tls_unless_loopback("ANY_CLOUD_TARGET_BASE_URL", self.ANY_CLOUD_TARGET_BASE_URL)
+                require_tls_unless_loopback("ANY_CLOUD_TARGET_WS_URL", self.ANY_CLOUD_TARGET_WS_URL)
 
 
 settings = Settings()

@@ -13,7 +13,7 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 
 `./run.sh`는 의존성 설치 → `alembic upgrade head` → uvicorn 실행을 한 번에 수행한다.
 
-`DATABASE_URL` 또는 `JWT_SECRET_KEY`가 없으면 `app/config.py`가 기동 시점에 `ValueError`로 실패한다. provider를 켜는 경우(`PROXY_ENABLED` 등) 해당 base URL·계정도 함께 검증한다.
+`DATABASE_URL` 또는 `JWT_SECRET_KEY`가 없거나, `JWT_SECRET_KEY`가 32바이트 미만이거나 예시값이면 `app/config.py`가 기동 시점에 `ValueError`로 실패한다. provider를 켜는 경우(`PROXY_ENABLED` 등) 해당 base URL·계정도 함께 검증한다. 로컬 개발에서 Swagger(`/docs`)를 쓰려면 `.env`에 `APP_ENV=dev`를 둔다. 운영 `secrets.ENV_FILE`에는 `APP_ENV`를 넣지 않는다.
 
 ## Docker
 
@@ -48,7 +48,8 @@ python -m pytest tests/ -q -m "not postgres"
 python -m pytest tests/ -q
 ```
 
-- 현재 473건 통과 (`-m "not postgres"`).
+- 현재 809건 통과 (`-m "not postgres"`).
 - `postgres` 마커는 PostgreSQL 전용 테스트에 사용한다(`pytest.ini`). 실행에는 `TEST_DATABASE_URL`이 필요하다.
 - 픽스처 표준은 `tests/conftest.py` (`sample_member`, `admin_member`, monkeypatch 기반 provider fake).
 - 외부 provider 호출은 실제 네트워크를 타지 않도록 service 함수를 monkeypatch한다.
+- `tests/conftest.py`가 app을 불러오기 전에 `DATABASE_URL`을 메모리 SQLite로, 상류 주소(`PROXY_TARGET_BASE_URL`, `HUB_CONNECT_TARGET_BASE_URL`, `ANY_CLOUD_TARGET_BASE_URL`)를 닫힌 로컬 포트로 덮는다. mock을 빠뜨려도 `.env`의 개발 DB와 상류 서버로 연결하지 않는다.

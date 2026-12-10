@@ -20,12 +20,14 @@ from app.models import Base
 # access to the values within the .ini file in use.
 config = context.config
 
-# 환경변수에서 DATABASE_URL 가져와서 설정.
+# 환경변수에서 DB URL 가져와서 설정.
 # alembic.ini에는 sqlalchemy.url을 하드코딩하지 않으므로, 이 값이 없으면 마이그레이션 중단.
-database_url = os.getenv("DATABASE_URL")
+# MIGRATION_DATABASE_URL 이 있으면 그것을 쓴다. DDL 권한이 있는 마이그레이션 계정을 운영 앱 계정
+# (DATABASE_URL)과 나누기 위한 값이다. 운영 앱 환경에는 두지 않는다.
+database_url = os.getenv("MIGRATION_DATABASE_URL") or os.getenv("DATABASE_URL")
 if not database_url:
     raise RuntimeError(
-        "DATABASE_URL environment variable is required for Alembic migrations. "
+        "MIGRATION_DATABASE_URL or DATABASE_URL environment variable is required for Alembic migrations. "
         "Set it in .env (see .env.example) before running alembic commands."
     )
 config.set_main_option("sqlalchemy.url", database_url)

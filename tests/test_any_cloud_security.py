@@ -20,8 +20,9 @@ from app.services.any_cloud_service import _seg
 
 API = "/api/v1"
 
-# 조회 성격이라 일반 사용자에게 열어 둔 변경계 라우트 (모니터링 배치 조회)
-MUTATING_USER_ALLOWLIST = {("POST", f"{API}/any-cloud/monit/{{cluster_name}}/multi-query")}
+# 조회 성격이라 일반 사용자에게 열어 둔 변경계 라우트. 원문 PromQL 배치 조회(multi-query)는
+# 2026-12-10 점검(F-03)으로 관리자 전용이 되어 여기서 뺐다.
+MUTATING_USER_ALLOWLIST: set = set()
 
 
 def _any_cloud_routes():
@@ -64,6 +65,11 @@ def test_every_mutating_any_cloud_route_requires_admin():
         # 설치 당시 values 원문. helm 이 secret 에 넣어 둔 것을 풀어 주므로
         # 비밀번호, 토큰이 그대로 나올 수 있다. 같은 secret 은 POLICY_BLOCKED 가 막는다.
         f"{API}/any-cloud/catalog/releases/{{releaseName}}/values",
+        # 어느 클러스터, 네임스페이스의 파드 로그든 읽힌다. 에이전트 로그에 자격이 찍힐 수 있다(F-03).
+        f"{API}/any-cloud/kubernetes/pods/{{pod_name}}/logs",
+        # 원문 PromQL 은 범위를 서버가 강제할 수 없다. 일반 사용자는 표준 지표 라우트를 쓴다.
+        f"{API}/any-cloud/monit/{{cluster_name}}/query",
+        f"{API}/any-cloud/monit/{{cluster_name}}/query_range",
     ],
 )
 def test_secret_bearing_reads_require_admin(path):
@@ -430,3 +436,90 @@ def test_sse_connect_error_is_503(monkeypatch, sample_member):
     finally:
         app.dependency_overrides.clear()
     assert response.status_code == 503
+
+
+def test_user_cannot_read_configmaps_but_admin_can(monkeypatch, sample_member, admin_member):
+    """configmap 에는 접속 정보와 비밀번호가 평문으로 들어가는 일이 많아 일반 사용자에게 막는다(F-03)."""
+    from app.auth import get_current_user
+    from app.routes import any_cloud as mod
+
+    monkeypatch.setattr(mod.settings, "ANY_CLOUD_ENABLED", True)
+    called = []
+
+    def handler(request):
+        called.append(request.url.path)
+        return httpx.Response(200, json={"items": [], "total": 0})
+
+    _mock_service(monkeypatch, handler)
+    paths = [
+        f"{API}/any-cloud/kubernetes/configmaps",
+        f"{API}/any-cloud/kubernetes/configmaps/cm1",
+        f"{API}/any-cloud/kubernetes/configmaps/cm1/events",
+    ]
+    try:
+        app.dependency_overrides[get_current_user] = lambda: sample_member
+        client = TestClient(app)
+        for path in paths:
+            assert client.get(path, params={"clusterName": "c1", "namespace": "kube-system"}).status_code == 403, path
+        assert called == []
+        # 다른 kind 는 일반 사용자도 그대로 읽는다
+        client.get(f"{API}/any-cloud/kubernetes/pods", params={"clusterName": "c1", "namespace": "default"})
+        assert called, "pods 조회는 막히지 않아야 한다"
+
+        called.clear()
+        app.dependency_overrides[get_current_user] = lambda: admin_member
+        client.get(paths[0], params={"clusterName": "c1", "namespace": "kube-system"})
+        assert called, "admin 은 configmap 을 읽는다"
+    finally:
+        app.dependency_overrides.clear()
+
+
+@pytest.mark.parametrize("path", ["regions", "specs", "images", "config-schema"])
+def test_credential_id_requires_admin(monkeypatch, sample_member, path):
+    """저장된 클라우드 자격으로 상류 호출을 일으키는 credentialId 는 일반 사용자가 못 쓴다(F-19)."""
+    from app.auth import get_current_user
+    from app.routes import any_cloud as mod
+
+    monkeypatch.setattr(mod.settings, "ANY_CLOUD_ENABLED", True)
+    called = []
+    _mock_service(monkeypatch, lambda request: called.append(request.url.path) or httpx.Response(200, json={}))
+    try:
+        app.dependency_overrides[get_current_user] = lambda: sample_member
+        client = TestClient(app)
+        response = client.get(f"{API}/any-cloud/providers/aws/{path}", params={"credentialId": "cred-1"})
+        assert response.status_code == 403
+        assert called == []
+        client.get(f"{API}/any-cloud/providers/aws/{path}")
+        assert called, "credentialId 없는 조회는 그대로 된다"
+    finally:
+        app.dependency_overrides.clear()
+
+
+@pytest.mark.parametrize("value", [".", "..", "%2e%2e", "a\\b"])
+def test_seg_rejects_values_httpx_would_normalize(value):
+    """인코딩해도 `..` 는 그대로 남고 httpx 가 정리한다(파드 삭제가 클러스터 삭제로 바뀌는 식, F-18)."""
+    from fastapi import HTTPException as _HTTPException
+
+    with pytest.raises(_HTTPException) as exc:
+        _seg(value)
+    assert exc.value.status_code == 400
+
+
+@pytest.mark.parametrize("params", [
+    {"clusterName": "..", "namespace": "default"},
+    {"clusterName": "c1", "namespace": ".."},
+])
+def test_dot_segment_query_values_never_reach_upstream(monkeypatch, sample_member, params):
+    from app.auth import get_current_user
+    from app.routes import any_cloud as mod
+
+    monkeypatch.setattr(mod.settings, "ANY_CLOUD_ENABLED", True)
+    called = []
+    _mock_service(monkeypatch, lambda request: called.append(request.url.raw_path) or httpx.Response(200, json={}))
+    try:
+        app.dependency_overrides[get_current_user] = lambda: sample_member
+        response = TestClient(app).get(f"{API}/any-cloud/kubernetes/pods", params=params)
+    finally:
+        app.dependency_overrides.clear()
+    assert response.status_code == 400
+    assert called == []

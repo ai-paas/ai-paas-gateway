@@ -10,12 +10,13 @@
 
 | 권한 유형 | 판정 방식 |
 |---|---|
-| 공개 | `/`, `/health`, `/api/v1/auth/login`, `/auth/token`, `/auth/refresh`, `/auth/logout` |
+| 공개 | `/`, `/health`, `/api/v1/auth/login`, `/auth/token`, `/auth/refresh`, `/auth/logout`, 시연용 서명 링크 `/models/{model_id}/files/temp-kaggle-download`. 목록은 `tests/test_security_baseline.py`의 `PUBLIC_ROUTES`가 고정한다. `/docs`, `/redoc`, `/api/v1/openapi.json`은 `APP_ENV=dev`일 때만 열린다 |
 | 인증 | `Depends(get_current_user)` — 유효한 access token 필요 |
-| 관리자 | `Depends(get_current_admin_user)` — `role == "admin"` |
-| 소유자 (403) | 라우트 내부에서 `current_user.role != "admin" and 리소스.created_by != current_user.member_id` → 403. 관리자는 우회. services, workflows, knowledge_bases |
+| 관리자 | `Depends(get_current_admin_user)` — `role == "admin"`. Any Cloud는 변경 라우트 전부와 함께 파드 로그, 원문 PromQL(`query`, `query_range`, `multi-query`), configmap 조회, `credentialId`를 지정한 provider 조회도 관리자 전용이다. 일반 사용자 모니터링은 표준 지표 라우트를 쓴다 |
+| 소유자 (403) | 라우트 내부에서 `current_user.role != "admin" and 리소스.created_by != current_user.member_id` → 403. 관리자는 우회. services, workflows, knowledge_bases. 워크플로우 목록은 일반 사용자에게 본인 것만 준다(`creator_id`는 admin 전용) |
 | 소유자 (404) | CRUD 소유권 조회(`check_*_ownership`)가 실패하면 존재 여부를 숨기고 404 `"not found or access denied"`. 관리자 우회 없음. datasets, models, learning |
-| upstream 위임 | 게이트웨이는 소유권을 검사하지 않고 사용자 컨텍스트 헤더만 전달해 upstream 판정을 따른다. prompts 상세/수정/삭제, workflow 템플릿 상세/수정/삭제 |
+| 공유 읽기, 본인 쓰기 | prompts: 일반 사용자는 본인 것과 admin 소유 공유 프롬프트를 읽고, 수정과 삭제는 본인 것만(공유 403, 남의 개인 것 404). workflow 템플릿: 읽기와 복사는 모두, 수정과 삭제는 작성자(`workflow_templates`)나 admin(작성자 기록이 없는 템플릿은 admin만). 템플릿 경로에 일반 워크플로우 ID를 넣으면 404 |
+| 참조 검사 | 워크플로우와 템플릿 정의의 `knowledge_base_id`(본인 것만), `prompt_id`(본인 것과 공유), `model_id`(본인 커스텀과 카탈로그, 게이트웨이 매핑이 없는 모델은 허용)를 생성, 수정, 실행 때 검사. 남의 것은 404. 관리자 제외 |
 | 본인 또는 관리자 | `check_member_access(current_user, member_id)` — members 도메인 |
 | WebSocket | `Depends(get_ws_admin_user)` — 핸드셰이크 단계에서 검증. 브라우저는 헤더를 못 붙이므로 `new WebSocket(url, ["bearer", accessToken])` 서브프로토콜, 서버-서버는 `Authorization: Bearer`. 토큰을 query string에 싣지 않는다 |
 

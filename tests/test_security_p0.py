@@ -308,4 +308,34 @@ def test_hub_model_download_allows_safe_relative_download_dir(sample_member, mon
 
     assert result.download_type == "server_path"
     download_model_file.assert_awaited_once()
-    assert download_model_file.await_args.args[3] == "safe/models"
+    # hub 는 상대 경로를 작업 디렉터리 기준으로 쓰므로 사용자별 영역 아래로 가둔다
+    assert download_model_file.await_args.args[3] == f"gateway-downloads/{sample_member.member_id}/safe/models"
+
+
+def test_hub_model_download_cannot_target_hub_app_directory(sample_member, monkeypatch):
+    """`download_dir=app` 이 hub 작업 디렉터리의 앱 코드 폴더(/app/app)로 가지 않는다."""
+    download_model_file = AsyncMock(return_value={
+        "download_type": "server_path", "file_path": "x", "file_size": 1, "filename": "main.py", "model_id": "a/b",
+    })
+    monkeypatch.setattr(hub_connect.hub_connect_service, "download_model_file", download_model_file)
+
+    asyncio.run(hub_connect.download_hub_model_file(
+        model_id="attacker/repo", filename="main.py", market="huggingface",
+        download_dir="app", current_user=sample_member,
+    ))
+
+    assert download_model_file.await_args.args[3] == f"gateway-downloads/{sample_member.member_id}/app"
+
+
+def test_hub_dataset_snapshot_scopes_download_dir_per_user(sample_member, monkeypatch):
+    download_dataset_snapshot = AsyncMock(return_value={
+        "download_type": "server_path", "snapshot_path": "x", "repo_id": "a/b",
+    })
+    monkeypatch.setattr(hub_connect.hub_connect_service, "download_dataset_snapshot", download_dataset_snapshot)
+
+    asyncio.run(hub_connect.download_hub_dataset_snapshot(
+        repo_id="owner/repo", market="huggingface", download_dir="app",
+        allow_patterns=None, ignore_patterns=None, current_user=sample_member,
+    ))
+
+    assert download_dataset_snapshot.await_args.kwargs["download_dir"] == f"gateway-downloads/{sample_member.member_id}/app"

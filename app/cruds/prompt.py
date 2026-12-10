@@ -2,7 +2,7 @@ import json
 from datetime import datetime
 from typing import Any, List, Optional, Tuple
 
-from sqlalchemy import and_, or_
+from sqlalchemy import and_, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError
@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.database import commit_or_rollback
 from app.models.base import REGISTERED_VIA_AUTO
+from app.models.member import Member
 from app.models.prompt import Prompt
 from app.schemas.prompt import PromptCreate
 
@@ -141,14 +142,19 @@ class PromptCRUD:
             order_by: Optional[list] = None,
             member_id: Optional[str] = None,
             valid_surro_ids: Optional[set] = None,
+            include_admin_owned: bool = False,
     ) -> Tuple[List[Prompt], int]:
-        """활성 prompt 목록 조회."""
+        """활성 prompt 목록 조회. member_id 를 주면 그 회원 소유만, include_admin_owned 면 admin 소유도."""
         query = db.query(Prompt).filter(
             and_(Prompt.deleted_at.is_(None), Prompt.is_active == True)
         )
 
         if member_id is not None:
-            query = query.filter(Prompt.created_by == member_id)
+            owner_filter = Prompt.created_by == member_id
+            if include_admin_owned:
+                admin_ids = select(Member.member_id).where(Member.role == "admin")
+                owner_filter = or_(owner_filter, Prompt.created_by.in_(admin_ids))
+            query = query.filter(owner_filter)
 
         if valid_surro_ids is not None:
             if not valid_surro_ids:
