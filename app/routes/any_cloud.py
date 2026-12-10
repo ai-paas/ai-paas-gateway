@@ -64,7 +64,8 @@ def _backend_ws_base() -> str:
     if base.startswith("https://"):
         return "wss://" + base[len("https://"):]
     if base.startswith("http://"):
-        return "ws://" + base[len("http://"):]
+        # 백엔드 주소의 scheme 을 그대로 따른다. 운영에서 루프백이 아닌 평문 주소는 기동 검사(app/config.py)가 막는다.
+        return "ws://" + base[len("http://"):]  # nosemgrep: detect-insecure-websocket
     return base
 
 

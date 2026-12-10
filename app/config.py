@@ -1,3 +1,4 @@
+import ipaddress
 import json
 import logging
 import os
@@ -33,6 +34,25 @@ def reject_placeholder(name: str, value: str | None) -> None:
     """상류 계정 비밀번호처럼 길이를 정할 수 없는 값은 예시값만 거부한다."""
     if value and _PLACEHOLDER_RE.search(value):
         raise ValueError(f"{name} looks like a placeholder value")
+
+
+def require_tls_unless_loopback(name: str, url: str | None) -> None:
+    """평문(http, ws) 주소는 같은 서버 안(루프백)일 때만 받는다. 오류에 주소는 넣지 않는다."""
+    if not url:
+        return
+    parts = urlsplit(url.strip())
+    if parts.scheme not in ("http", "ws"):
+        return
+    host = parts.hostname or ""
+    try:
+        loopback = ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        loopback = host == "localhost"
+    if not loopback:
+        raise ValueError(
+            f"{name} sends plaintext {parts.scheme} to a non-loopback host; use https/wss, "
+            "or set ANY_CLOUD_ALLOW_PLAINTEXT_BACKEND=true to accept it"
+        )
 
 
 def _get_bool(name: str, default: bool = False) -> bool:
@@ -193,6 +213,8 @@ class Settings:
     ANY_CLOUD_TARGET_BASE_URL: str = os.getenv("ANY_CLOUD_TARGET_BASE_URL", "")
     # 비워두면 TARGET_BASE_URL 의 scheme 만 ws/wss 로 바꿔 사용. WS 만 다른 호스트일 때 지정.
     ANY_CLOUD_TARGET_WS_URL: str = os.getenv("ANY_CLOUD_TARGET_WS_URL", "")
+    # 운영에서 루프백이 아닌 평문(http, ws) 주소를 쓰려면 true 로 명시한다. 관리자 셸 트래픽이 평문으로 나간다.
+    ANY_CLOUD_ALLOW_PLAINTEXT_BACKEND: bool = _get_bool("ANY_CLOUD_ALLOW_PLAINTEXT_BACKEND", False)
     ANY_CLOUD_TIMEOUT: float = float(os.getenv("ANY_CLOUD_TIMEOUT", "30.0"))
     ANY_CLOUD_CONNECT_TIMEOUT: float = float(os.getenv("ANY_CLOUD_CONNECT_TIMEOUT", "5.0"))
     ANY_CLOUD_MAX_CONNECTIONS: int = int(os.getenv("ANY_CLOUD_MAX_CONNECTIONS", "100"))
@@ -252,6 +274,14 @@ class Settings:
             if not self.HUB_CONNECT_API_PASSWORD:
                 raise ValueError("HUB_CONNECT_API_PASSWORD is required when HUB_CONNECT_ENABLED is true")
             reject_placeholder("HUB_CONNECT_API_PASSWORD", self.HUB_CONNECT_API_PASSWORD)
+
+        # Any Cloud 관리자 셸 WebSocket 도 이 주소로 나간다. 운영에서 평문은 루프백만 허용한다.
+        if self.ANY_CLOUD_ENABLED and not self.IS_DEV:
+            if self.ANY_CLOUD_ALLOW_PLAINTEXT_BACKEND:
+                logger.warning("ANY_CLOUD_ALLOW_PLAINTEXT_BACKEND=true: Any Cloud traffic may be sent in plaintext")
+            else:
+                require_tls_unless_loopback("ANY_CLOUD_TARGET_BASE_URL", self.ANY_CLOUD_TARGET_BASE_URL)
+                require_tls_unless_loopback("ANY_CLOUD_TARGET_WS_URL", self.ANY_CLOUD_TARGET_WS_URL)
 
 
 settings = Settings()

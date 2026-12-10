@@ -94,6 +94,44 @@ def test_settings_refuse_placeholder_db_password(monkeypatch):
         Settings()
 
 
+@pytest.mark.parametrize(
+    "field, url",
+    [
+        ("ANY_CLOUD_TARGET_BASE_URL", "http://10.0.0.5:8888"),
+        ("ANY_CLOUD_TARGET_BASE_URL", "http://any-cloud.internal:8888"),
+        ("ANY_CLOUD_TARGET_WS_URL", "ws://10.0.0.5:8888"),
+    ],
+)
+def test_any_cloud_plaintext_backend_refused_outside_dev(monkeypatch, field, url):
+    monkeypatch.setattr(Settings, "APP_ENV", "")
+    monkeypatch.setattr(Settings, "ANY_CLOUD_ENABLED", True)
+    monkeypatch.setattr(Settings, "ANY_CLOUD_ALLOW_PLAINTEXT_BACKEND", False)
+    monkeypatch.setattr(Settings, field, url)
+    with pytest.raises(ValueError, match=field) as exc:
+        Settings()
+    assert url not in str(exc.value)  # 오류에 주소를 싣지 않는다
+
+
+@pytest.mark.parametrize(
+    "app_env, allow, url",
+    [
+        ("", False, "http://127.0.0.1:8888"),  # 루프백 평문
+        ("", False, "http://localhost:8888"),
+        ("", False, "http://[::1]:8888"),
+        ("", False, "https://any-cloud.internal"),  # TLS
+        ("", True, "http://10.0.0.5:8888"),  # 명시적으로 허용
+        ("dev", False, "http://10.0.0.5:8888"),  # 개발 모드
+    ],
+)
+def test_any_cloud_backend_allowed_cases(monkeypatch, app_env, allow, url):
+    monkeypatch.setattr(Settings, "APP_ENV", app_env)
+    monkeypatch.setattr(Settings, "ANY_CLOUD_ENABLED", True)
+    monkeypatch.setattr(Settings, "ANY_CLOUD_ALLOW_PLAINTEXT_BACKEND", allow)
+    monkeypatch.setattr(Settings, "ANY_CLOUD_TARGET_BASE_URL", url)
+    monkeypatch.setattr(Settings, "ANY_CLOUD_TARGET_WS_URL", "")
+    Settings()
+
+
 def test_env_example_leaves_secrets_empty():
     """예시 파일의 비밀값이 그대로 운영에 들어가지 않게 값을 비워 둔다."""
     example = Path(__file__).resolve().parent.parent / ".env.example"

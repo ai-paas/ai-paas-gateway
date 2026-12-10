@@ -72,6 +72,7 @@ DB URL의 비밀번호와 상류 계정 비밀번호(`EXTERNAL_API_PASSWORD`, `H
 | `ANY_CLOUD_ENABLED` | `false` | Any Cloud 스위치. `false`면 `/api/v1/any-cloud/*` 전체가 503 |
 | `ANY_CLOUD_TARGET_BASE_URL` | (없음) | Any Cloud endpoint (활성 시 필수) |
 | `ANY_CLOUD_TARGET_WS_URL` | (없음) | pod exec WebSocket 대상. 비우면 `TARGET_BASE_URL`의 scheme만 `ws`/`wss`로 치환 |
+| `ANY_CLOUD_ALLOW_PLAINTEXT_BACKEND` | `false` | 운영(`APP_ENV`가 `dev`가 아님)에서는 위 두 주소가 `http`/`ws`이면 루프백만 허용하고 그 밖은 기동을 거부한다. 평문을 알고 쓸 때만 `true` |
 | `ANY_CLOUD_TIMEOUT` / `_CONNECT_TIMEOUT` | `30.0` / `5.0` | 타임아웃(초) |
 | `ANY_CLOUD_MAX_CONNECTIONS` / `_MAX_KEEPALIVE_CONNECTIONS` | `100` / `20` | httpx 풀 |
 
