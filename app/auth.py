@@ -1,3 +1,4 @@
+import secrets
 from datetime import datetime, timedelta
 from typing import Optional
 
@@ -93,6 +94,7 @@ class AuthService:
     def authenticate_member(db: Session, member_id: str, password: str):
         member = member_crud.get_member(db, member_id)
         if not member:
+            AuthService.verify_password(password, _DUMMY_PASSWORD_HASH)
             return False
         if not AuthService.verify_password(password, member.password_hash):
             return False
@@ -101,6 +103,11 @@ class AuthService:
     @staticmethod
     def revoke_token(token: str):
         TokenBlacklistManager.add_token(token)
+
+
+# 없는 아이디로 로그인해도 bcrypt 검증을 한 번 거쳐, 응답 시간으로 아이디 존재 여부가 드러나지 않게 한다.
+# 실제 해시와 같은 방식(rounds=12)으로 기동 때 한 번 만든다. 원문은 버리므로 이 해시로는 아무도 로그인할 수 없다.
+_DUMMY_PASSWORD_HASH = AuthService.get_password_hash(secrets.token_urlsafe(32))
 
 
 def get_current_user(
