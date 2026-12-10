@@ -35,6 +35,8 @@ services:
       context: .
       dockerfile: Dockerfile
     container_name: gateway-app-test
+    # 이미지 CMD 는 --reload 없이 돈다. 아래 소스 마운트와 함께 쓰려고 --reload 를 붙인다
+    command: ["python", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
     depends_on:
       postgres:
         condition: service_healthy
@@ -51,7 +53,7 @@ services:
       HOST: 0.0.0.0
       PORT: 8000
     volumes:
-      # 소스 hot reload — Dockerfile 의 uvicorn --reload 와 함께 동작
+      # 소스 hot reload — 위 command 의 uvicorn --reload 와 함께 동작
       - .:/app
     restart: unless-stopped
 

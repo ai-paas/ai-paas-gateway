@@ -28,6 +28,8 @@ docker run --env-file .env -d --name ai-paas-gateway-api -p 8000:8000 ai-paas-ga
 
 `docker compose`는 `.env`를 읽어 환경변수를 주입하고 소스를 볼륨 마운트한다(개발용, `--reload`).
 
+이미지는 uid 10001(비root)로 `--reload` 없이 실행한다. 코드는 읽기 전용이고 파일 로그 폴더(`var/log`)만 쓸 수 있다. `LOG_DIR`을 바꾸거나 볼륨을 붙여 그 폴더에 쓸 수 없으면 기동은 하되 경고를 남기고 콘솔 로그만 쓴다. 두 compose 파일은 소스를 마운트하므로 `command`로 `--reload`를 붙인다.
+
 `docker-compose.test.yml`은 Postgres를 함께 띄우는 로컬 테스트용이다. 시크릿을 파일에 두지 않으므로
 `.env.test`(gitignored)를 만들고 `--env-file`로 넘겨야 한다 — compose의 `${...}` 보간은 `env_file:` 값을 읽지 않는다.
 

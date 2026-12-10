@@ -4,6 +4,8 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+    # 이미지 CMD 는 --reload 없이 돈다. 이 compose 는 소스를 마운트하는 개발용이라 --reload 를 붙인다
+    command: ["python", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
     ports:
       - "8000:8000"  # 외부포트:컨테이너포트
     environment:
