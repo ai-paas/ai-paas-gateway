@@ -41,11 +41,18 @@ async def lifespan(app: FastAPI):
         logger.info("Shutting down AIPaaS Gateway API")
 
 
+def api_docs_urls(enabled: bool) -> dict:
+    """Swagger UI, ReDoc, OpenAPI 스키마 경로. 운영(기본)에서는 열지 않는다(무인증 API 목록 수집 방지)."""
+    if not enabled:
+        return {"docs_url": None, "redoc_url": None, "openapi_url": None}
+    return {"docs_url": "/docs", "redoc_url": "/redoc", "openapi_url": f"{settings.API_V1_STR}/openapi.json"}
+
+
 app = FastAPI(
     title=settings.PROJECT_NAME,
     description="AI PaaS Gateway API with Proxy Support",
     version="1.0.0",
-    openapi_url=f"{settings.API_V1_STR}/openapi.json",
+    **api_docs_urls(settings.IS_DEV),
     lifespan=lifespan,
     swagger_ui_parameters={
         "docExpansion": "none",
@@ -101,7 +108,7 @@ def read_root():
     return {
         "message": "AIPaaS Gateway Management API",
         "version": "1.0.0",
-        "docs_url": "/docs",
+        "docs_url": app.docs_url,
         "api_prefix": settings.API_V1_STR,
     }
 

@@ -13,7 +13,7 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 
 `./run.sh`는 의존성 설치 → `alembic upgrade head` → uvicorn 실행을 한 번에 수행한다.
 
-`DATABASE_URL` 또는 `JWT_SECRET_KEY`가 없으면 `app/config.py`가 기동 시점에 `ValueError`로 실패한다. provider를 켜는 경우(`PROXY_ENABLED` 등) 해당 base URL·계정도 함께 검증한다.
+`DATABASE_URL` 또는 `JWT_SECRET_KEY`가 없거나, `JWT_SECRET_KEY`가 32바이트 미만이거나 예시값이면 `app/config.py`가 기동 시점에 `ValueError`로 실패한다. provider를 켜는 경우(`PROXY_ENABLED` 등) 해당 base URL·계정도 함께 검증한다. 로컬 개발에서 Swagger(`/docs`)를 쓰려면 `.env`에 `APP_ENV=dev`를 둔다. 운영 `secrets.ENV_FILE`에는 `APP_ENV`를 넣지 않는다.
 
 ## Docker
 

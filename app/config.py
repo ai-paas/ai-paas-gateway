@@ -1,9 +1,38 @@
 import json
+import logging
 import os
+import re
+import secrets
+from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
 
 load_dotenv()
+
+logger = logging.getLogger(__name__)
+
+# .env.example 이나 문서의 예시값. 값 일부(change-me, example 등)나 값 전체(secret, admin 등)로 판단한다.
+_PLACEHOLDER_RE = re.compile(
+    r"change.?me|example|placeholder|^<.*>$|^\$\{.*\}$|^(secret|password|admin|test|dev)$",
+    re.IGNORECASE,
+)
+_SIGNING_KEY_HINT = 'generate one with: python -c "import secrets; print(secrets.token_urlsafe(48))"'
+
+
+def validate_signing_key(name: str, value: str | None) -> None:
+    """서명키는 32바이트 이상 무작위 값만 받는다(HS256, RFC 7518 3.2). 오류에 값은 넣지 않는다."""
+    if not value:
+        raise ValueError(f"{name} environment variable is required; {_SIGNING_KEY_HINT}")
+    if len(value.encode()) < 32:
+        raise ValueError(f"{name} must be at least 32 bytes of random data; {_SIGNING_KEY_HINT}")
+    if _PLACEHOLDER_RE.search(value) or len(set(value)) < 8:
+        raise ValueError(f"{name} looks like a placeholder or repeated characters; {_SIGNING_KEY_HINT}")
+
+
+def reject_placeholder(name: str, value: str | None) -> None:
+    """상류 계정 비밀번호처럼 길이를 정할 수 없는 값은 예시값만 거부한다."""
+    if value and _PLACEHOLDER_RE.search(value):
+        raise ValueError(f"{name} looks like a placeholder value")
 
 
 def _get_bool(name: str, default: bool = False) -> bool:
@@ -31,6 +60,8 @@ def _get_list(name: str, default: list[str] | None = None) -> list[str]:
 
 
 class Settings:
+    # 운영 여부는 fail-closed 로 판정한다. APP_ENV=dev 를 명시한 경우만 개발 모드다.
+    APP_ENV: str = os.getenv("APP_ENV", "").strip().lower()
     DATABASE_URL: str = os.getenv("DATABASE_URL")
 
     API_V1_STR: str = os.getenv("API_V1_STR", "/api/v1")
@@ -166,11 +197,17 @@ class Settings:
     ANY_CLOUD_MAX_KEEPALIVE_CONNECTIONS: int = int(os.getenv("ANY_CLOUD_MAX_KEEPALIVE_CONNECTIONS", "20"))
 
     def __init__(self):
+        self.IS_DEV = self.APP_ENV == "dev"
+
         if not self.DATABASE_URL:
             raise ValueError("DATABASE_URL environment variable is required")
+        reject_placeholder("DATABASE_URL password", urlsplit(self.DATABASE_URL).password)
 
-        if not self.JWT_SECRET_KEY:
-            raise ValueError("JWT_SECRET_KEY environment variable is required")
+        if not self.JWT_SECRET_KEY and self.IS_DEV:
+            # 개발 모드에서만 임시 키를 쓴다. 재시작하면 바뀌어 발급한 토큰이 모두 무효가 된다.
+            self.JWT_SECRET_KEY = secrets.token_urlsafe(48)
+            logger.warning("APP_ENV=dev and JWT_SECRET_KEY is not set: using a temporary random key")
+        validate_signing_key("JWT_SECRET_KEY", self.JWT_SECRET_KEY)
 
         if self.AUTH_REFRESH_COOKIE_SAMESITE not in {"lax", "strict", "none"}:
             raise ValueError(
@@ -188,6 +225,7 @@ class Settings:
                 raise ValueError("EXTERNAL_API_USERNAME is required when PROXY_ENABLED is true")
             if not self.EXTERNAL_API_PASSWORD:
                 raise ValueError("EXTERNAL_API_PASSWORD is required when PROXY_ENABLED is true")
+            reject_placeholder("EXTERNAL_API_PASSWORD", self.EXTERNAL_API_PASSWORD)
 
         # 시도가 abandoned 로 포기된 뒤에야 정리가 손대야 한다. 뒤집히면 복구 가능한 KB가
         # 복구 기회를 얻기 전에 삭제된다.
@@ -211,6 +249,7 @@ class Settings:
                 raise ValueError("HUB_CONNECT_API_USERNAME is required when HUB_CONNECT_ENABLED is true")
             if not self.HUB_CONNECT_API_PASSWORD:
                 raise ValueError("HUB_CONNECT_API_PASSWORD is required when HUB_CONNECT_ENABLED is true")
+            reject_placeholder("HUB_CONNECT_API_PASSWORD", self.HUB_CONNECT_API_PASSWORD)
 
 
 settings = Settings()

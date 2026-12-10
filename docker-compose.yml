@@ -7,8 +7,11 @@ services:
     ports:
       - "8000:8000"  # 외부포트:컨테이너포트
     environment:
-      - DATABASE_URL=${DATABASE_URL}
-      - JWT_SECRET_KEY=${JWT_SECRET_KEY}
+      # 비어 있으면 compose 가 기동 전에 멈춘다. 키 생성: python -c "import secrets; print(secrets.token_urlsafe(48))"
+      - DATABASE_URL=${DATABASE_URL:?DATABASE_URL is required}
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY:?JWT_SECRET_KEY is required (32+ random bytes)}
+      # dev 일 때만 /docs 가 열린다. 비우면 운영으로 본다.
+      - APP_ENV=${APP_ENV:-}
       - DEBUG=${DEBUG:-false}
       # Logging
       - LOG_LEVEL=${LOG_LEVEL:-info}
