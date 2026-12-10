@@ -49,7 +49,8 @@ ORM 테이블 18개. 상세 정보는 provider에서 실시간 조회하고, 게
 | 테이블 | 용도 | 외부 키 |
 |---|---|---|
 | `services` | 서비스 매핑 | `surro_service_id` |
-| `workflows` | 워크플로우 매핑 (템플릿 포함) | `surro_workflow_id` |
+| `workflows` | 워크플로우 매핑 | `surro_workflow_id` |
+| `workflow_templates` | 템플릿 작성자 (수정과 삭제 권한 판정용, soft delete 없음) | `surro_template_id` |
 | `models` | 모델 매핑 (+ `is_catalog` visibility 캐시) | `surro_model_id` |
 | `datasets` | 데이터셋 매핑 | `surro_dataset_id` |
 | `prompts` | 프롬프트 매핑 | `surro_prompt_id` |

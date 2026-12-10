@@ -62,3 +62,23 @@ class Workflow(Base):
         ),
         {'extend_existing': True}
     )
+
+
+class WorkflowTemplate(Base):
+    """템플릿 작성자 매핑.
+
+    MLOps 는 단일 서비스 계정으로 템플릿을 만들어 실제 작성자를 알 수 없다. 게이트웨이가 생성 때
+    작성자를 기록하고, 수정과 삭제는 작성자나 admin 만 하게 한다. 매핑이 없는 템플릿(이 테이블이
+    생기기 전 것, MLOps 에서 직접 만든 것)은 admin 만 고친다.
+    """
+    __tablename__ = "workflow_templates"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    surro_template_id = Column(String(255), nullable=False, unique=True, index=True)
+    created_by = Column(String(100), ForeignKey("members.member_id"), nullable=False)
+    created_at = Column(
+        DateTime(timezone=True),
+        default=datetime.utcnow,
+        server_default=func.now(),
+        nullable=False,
+    )
