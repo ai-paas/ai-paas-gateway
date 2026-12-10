@@ -63,6 +63,8 @@ class Settings:
     # 운영 여부는 fail-closed 로 판정한다. APP_ENV=dev 를 명시한 경우만 개발 모드다.
     APP_ENV: str = os.getenv("APP_ENV", "").strip().lower()
     DATABASE_URL: str = os.getenv("DATABASE_URL")
+    # 앱 DB 세션의 statement_timeout(밀리초). 0 이면 끈다. 마이그레이션(alembic)에는 걸리지 않는다.
+    DB_STATEMENT_TIMEOUT_MS: int = int(os.getenv("DB_STATEMENT_TIMEOUT_MS", "30000"))
 
     API_V1_STR: str = os.getenv("API_V1_STR", "/api/v1")
     PROJECT_NAME: str = os.getenv("PROJECT_NAME", "AIPaaS Gateway Management API")

@@ -99,7 +99,7 @@ def test_env_example_leaves_secrets_empty():
     filled = []
     for line in example.read_text(encoding="utf-8").splitlines():
         m = re.match(r"^([A-Z0-9_]+)=(.*)$", line.strip())
-        is_secret = re.search(r"(PASSWORD|SECRET_KEY|API_KEY|_TOKEN)$|^DATABASE_URL$", m.group(1)) if m else None
+        is_secret = re.search(r"(PASSWORD|SECRET_KEY|API_KEY|_TOKEN|DATABASE_URL)$", m.group(1)) if m else None
         if is_secret and m.group(2).strip():
             filled.append(m.group(1))
     assert filled == []

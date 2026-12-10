@@ -13,6 +13,15 @@
 
 DB URL의 비밀번호와 상류 계정 비밀번호(`EXTERNAL_API_PASSWORD`, `HUB_CONNECT_API_PASSWORD`)도 예시값이면 기동 실패한다.
 
+### DB
+
+| 변수 | 기본값 | 설명 |
+|---|---|---|
+| `MIGRATION_DATABASE_URL` | (없음) | alembic 전용 DDL 권한 계정. 있으면 마이그레이션이 `DATABASE_URL` 대신 쓴다. 운영 앱 환경에는 두지 않고, 앱 계정은 DDL 권한이 없는 역할로 둔다 |
+| `DB_STATEMENT_TIMEOUT_MS` | `30000` | 앱 PostgreSQL 세션의 `statement_timeout`(밀리초). `0`이면 끈다. 마이그레이션에는 걸리지 않는다 |
+
+다른 호스트의 DB에 접속하면 `DATABASE_URL`에 `?sslmode=require` 이상을 붙인다.
+
 ### API / 로깅 / CORS
 
 | 변수 | 기본값 | 설명 |
