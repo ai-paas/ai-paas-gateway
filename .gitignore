@@ -5,6 +5,10 @@
 .env.development
 .env.test
 
+# 인증서와 개인키
+*.pem
+*.key
+
 # Python
 __pycache__/
 *.py[cod]
@@ -92,7 +96,6 @@ Thumbs.db
 
 # 프로덕션 설정
 docker-compose.override.yml
-.dockerignore
 
 # 테스트 커버리지
 .coverage.*
@@ -106,6 +109,7 @@ coverage.xml
 /CLAUDE.md
 /GEMINI.md
 /.kiro/
+/.junie/
 /.claude/
 /AGENTS.md
 
