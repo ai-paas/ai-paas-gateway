@@ -8,6 +8,13 @@ DB 전략:
 import os
 from contextlib import contextmanager
 
+# 테스트가 로컬 .env 의 개발 DB와 상류 서버로 실제 연결하지 않게 app 을 import 하기 전에 덮는다.
+# app.config 의 load_dotenv 는 이미 있는 환경 변수를 덮지 않는다. 127.0.0.1:9 는 닫힌 포트라 바로 거부된다.
+# app.database 의 엔진(SessionLocal)은 빈 메모리 SQLite 가 되고, 테스트 DB는 아래 _engine 이 따로 만든다.
+os.environ["DATABASE_URL"] = "sqlite://"
+for _name in ("PROXY_TARGET_BASE_URL", "HUB_CONNECT_TARGET_BASE_URL", "ANY_CLOUD_TARGET_BASE_URL"):
+    os.environ[_name] = "http://127.0.0.1:9"
+
 import pytest
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session

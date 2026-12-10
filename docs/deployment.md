@@ -48,7 +48,8 @@ python -m pytest tests/ -q -m "not postgres"
 python -m pytest tests/ -q
 ```
 
-- 현재 473건 통과 (`-m "not postgres"`).
+- 현재 809건 통과 (`-m "not postgres"`).
 - `postgres` 마커는 PostgreSQL 전용 테스트에 사용한다(`pytest.ini`). 실행에는 `TEST_DATABASE_URL`이 필요하다.
 - 픽스처 표준은 `tests/conftest.py` (`sample_member`, `admin_member`, monkeypatch 기반 provider fake).
 - 외부 provider 호출은 실제 네트워크를 타지 않도록 service 함수를 monkeypatch한다.
+- `tests/conftest.py`가 app을 불러오기 전에 `DATABASE_URL`을 메모리 SQLite로, 상류 주소(`PROXY_TARGET_BASE_URL`, `HUB_CONNECT_TARGET_BASE_URL`, `ANY_CLOUD_TARGET_BASE_URL`)를 닫힌 로컬 포트로 덮는다. mock을 빠뜨려도 `.env`의 개발 DB와 상류 서버로 연결하지 않는다.

@@ -105,6 +105,13 @@ def test_env_example_leaves_secrets_empty():
     assert filled == []
 
 
+def test_tests_never_target_real_servers():
+    """conftest 가 .env 의 개발 DB와 상류 주소를 로컬 값으로 덮는다. 테스트가 실제 서버로 나가지 않게."""
+    assert settings.DATABASE_URL == "sqlite://"
+    for url in (settings.PROXY_TARGET_BASE_URL, settings.HUB_CONNECT_TARGET_BASE_URL, settings.ANY_CLOUD_TARGET_BASE_URL):
+        assert url == "http://127.0.0.1:9"
+
+
 # ── API 문서 노출 ─────────────────────────────────────────────────────────
 
 def test_docs_closed_outside_dev():
