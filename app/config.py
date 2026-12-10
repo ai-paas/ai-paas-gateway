@@ -18,6 +18,8 @@ _PLACEHOLDER_RE = re.compile(
     re.IGNORECASE,
 )
 _SIGNING_KEY_HINT = 'generate one with: python -c "import secrets; print(secrets.token_urlsafe(48))"'
+# 어느 허용 목록에도 없을 주소(.invalid 는 예약 TLD). CORS 정규식이 이것까지 받으면 모든 Origin 을 받는 것으로 본다.
+_CORS_PROBE_ORIGIN = "https://cors-probe.invalid"
 
 
 def validate_signing_key(name: str, value: str | None) -> None:
@@ -98,6 +100,8 @@ class Settings:
     CORS_ALLOW_CREDENTIALS: bool = _get_bool("CORS_ALLOW_CREDENTIALS", True)
     CORS_ALLOW_METHODS: list[str] = _get_list("CORS_ALLOW_METHODS", ["*"])
     CORS_ALLOW_HEADERS: list[str] = _get_list("CORS_ALLOW_HEADERS", ["*"])
+    # HSTS 유지 기간(초). 0 이면 보내지 않는다. 모든 접속이 https 이고 같은 호스트에 http 서비스가 없을 때만 켠다.
+    SECURITY_HSTS_MAX_AGE: int = int(os.getenv("SECURITY_HSTS_MAX_AGE", "0"))
 
     JWT_SECRET_KEY: str = os.getenv("JWT_SECRET_KEY")
     JWT_ALGORITHM: str = os.getenv("JWT_ALGORITHM", "HS256")
@@ -240,6 +244,17 @@ class Settings:
 
         if not self.CORS_ALLOW_ORIGINS and not self.CORS_ALLOW_ORIGIN_REGEX:
             raise ValueError("Either CORS_ALLOW_ORIGINS or CORS_ALLOW_ORIGIN_REGEX must be set")
+
+        # credentials 를 허용하면 Starlette 가 '*' 대신 요청 Origin 을 그대로 돌려준다.
+        # 그러면 아무 사이트나 사용자 쿠키를 실어 API 를 부르고 응답을 읽을 수 있어 운영에서는 막는다.
+        if self.CORS_ALLOW_CREDENTIALS and not self.IS_DEV:
+            regex = self.CORS_ALLOW_ORIGIN_REGEX
+            if "*" in self.CORS_ALLOW_ORIGINS or (regex and re.fullmatch(regex, _CORS_PROBE_ORIGIN)):
+                raise ValueError(
+                    "CORS_ALLOW_ORIGINS must list explicit origins when CORS_ALLOW_CREDENTIALS is true "
+                    "('*' or a match-all CORS_ALLOW_ORIGIN_REGEX is refused outside APP_ENV=dev); "
+                    "list the frontend origins, or set CORS_ALLOW_CREDENTIALS=false"
+                )
 
         if self.PROXY_ENABLED and not self.PROXY_TARGET_BASE_URL:
             raise ValueError("PROXY_TARGET_BASE_URL is required when PROXY_ENABLED is true")
