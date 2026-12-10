@@ -5,6 +5,7 @@
 - 승인 목록 밖의 모든 라우트는 토큰 없이 401 이나 403 이다.
 - 일반 사용자는 자기 역할이나 다른 회원의 권한을 바꿀 수 없다.
 """
+import os
 import re
 import secrets
 from contextlib import contextmanager
@@ -110,6 +111,8 @@ def test_tests_never_target_real_servers():
     assert settings.DATABASE_URL == "sqlite://"
     for url in (settings.PROXY_TARGET_BASE_URL, settings.HUB_CONNECT_TARGET_BASE_URL, settings.ANY_CLOUD_TARGET_BASE_URL):
         assert url == "http://127.0.0.1:9"
+    assert settings.JWT_SECRET_KEY == os.environ["JWT_SECRET_KEY"]  # .env 의 실제 서명키가 아니다
+    assert settings.ANY_CLOUD_ENABLED  # .env 값과 상관없이 Any Cloud 라우트를 시험한다
 
 
 # ── API 문서 노출 ─────────────────────────────────────────────────────────
