@@ -276,7 +276,29 @@ class TestPromptSyncRoutes:
         assert mapping is not None
         assert mapping.created_by == admin_member.member_id
 
-    def test_update_allows_shared_prompt_with_admin_mapping(self, db, sample_member, admin_member, monkeypatch):
+    def test_user_cannot_update_shared_prompt(self, db, sample_member, admin_member, monkeypatch):
+        """admin 소유 공유 프롬프트는 일반 사용자에게 읽기 전용이다. 상류를 부르기 전에 막는다."""
+        prompt_crud.create_mapping_from_external(
+            db=db, surro_prompt_id=21, member_id=admin_member.member_id,
+            name="shared", description="d", content="c",
+        )
+
+        async def fake_get_prompt(prompt_id, user_info=None):
+            return _external_prompt(21, "shared", "c", "d") if prompt_id == 21 else None
+
+        async def fake_update_prompt(*args, **kwargs):
+            raise AssertionError("upstream update must not be called")
+
+        monkeypatch.setattr("app.routes.prompt.prompt_service.get_prompt", fake_get_prompt)
+        monkeypatch.setattr("app.routes.prompt.prompt_service.update_prompt", fake_update_prompt)
+
+        with _client_with_overrides(db, sample_member) as client:
+            response = client.put("/api/v1/prompts/21", json={"name": "after", "content": "after"})
+
+        assert response.status_code == 403
+        assert prompt_crud.get_prompt_by_surro_id(db, 21).name == "shared"
+
+    def test_admin_updates_shared_prompt(self, db, sample_member, admin_member, monkeypatch):
         prompt_crud.create_mapping_from_external(
             db=db,
             surro_prompt_id=20,
@@ -302,7 +324,7 @@ class TestPromptSyncRoutes:
         monkeypatch.setattr("app.routes.prompt.prompt_service.get_prompt", fake_get_prompt)
         monkeypatch.setattr("app.routes.prompt.prompt_service.update_prompt", fake_update_prompt)
 
-        with _client_with_overrides(db, sample_member) as client:
+        with _client_with_overrides(db, admin_member) as client:
             response = client.put(
                 "/api/v1/prompts/20",
                 json={"name": "after", "description": "after-desc", "content": "after-content"},
@@ -321,7 +343,7 @@ class TestPromptSyncRoutes:
         prompt_crud.create_mapping_from_external(
             db=db,
             surro_prompt_id=30,
-            member_id=admin_member.member_id,
+            member_id=sample_member.member_id,
             name="delete-me",
             description="delete-me",
             content="delete-me",

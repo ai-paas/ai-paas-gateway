@@ -170,6 +170,26 @@ async def _sync_prompt_cache(
     return visible_external_list, fetched_at
 
 
+_PROMPT_NOT_FOUND = "Prompt not found in external service"
+
+
+def _ensure_prompt_access(current_user: Member, db_prompt: Prompt, *, write: bool) -> None:
+    """프롬프트 접근 정책(2026-12-10 결정): 공유 읽기, 본인만 쓰기.
+
+    - admin: 전체 읽기, 쓰기(공유 프롬프트 관리).
+    - 일반 사용자: 본인 created_by 는 읽기, 쓰기. admin 소유 행은 공유 프롬프트라 읽기만 한다
+      (MLOps 에서 직접 만든 프롬프트는 admin 소유로 자동 등록된다).
+    - 다른 일반 사용자의 프롬프트는 없는 것과 같은 404 로 답해 ID 존재 여부를 드러내지 않는다.
+    """
+    if current_user.role == "admin" or db_prompt.created_by == current_user.member_id:
+        return
+    shared = db_prompt.creator is not None and db_prompt.creator.role == "admin"
+    if not shared:
+        raise HTTPException(status_code=404, detail=_PROMPT_NOT_FOUND)
+    if write:
+        raise HTTPException(status_code=403, detail="Shared prompts can only be changed by an admin")
+
+
 def _ensure_prompt_mapping(
         db: Session,
         current_user: Member,
@@ -361,6 +381,7 @@ async def get_prompts(
     | `size` | integer or null | 페이지당 항목 수 |
 
     ## Notes
+    - 일반 사용자는 본인이 만든 프롬프트와 admin 소유 공유 프롬프트를, admin은 전체를 조회합니다.
     - page와 size를 모두 생략하면 전체 데이터를 조회합니다.
     - admin 호출 시 external 전체 목록 기준으로 stale 로컬 매핑을 soft-delete 처리합니다.
       MLOps 목록이 비어 있으면 일시적 장애와 구분할 수 없어 stale 정리를 건너뜁니다.
@@ -397,6 +418,9 @@ async def get_prompts(
             limit=limit,
             search=search,
             order_by=order_by,
+            # admin 은 전체, 일반 사용자는 본인 것과 admin 소유 공유 프롬프트(_ensure_prompt_access 와 같은 기준)
+            member_id=None if current_user.role == "admin" else current_user.member_id,
+            include_admin_owned=True,
             valid_surro_ids=valid_external_ids,
         )
         if not prompts:
@@ -468,7 +492,7 @@ async def get_prompt(
 
     ## Errors
     - 401: 인증되지 않은 사용자
-    - 404: 프롬프트를 찾을 수 없음
+    - 404: 프롬프트를 찾을 수 없음 (일반 사용자가 남의 프롬프트를 요청한 경우 포함)
     - 500: 서버 내부 오류
     """
     fetched_at = datetime.utcnow()
@@ -477,6 +501,7 @@ async def get_prompt(
         raise HTTPException(status_code=404, detail="Prompt not found in external service")
 
     db_prompt = _ensure_prompt_mapping(db, current_user, external, fetched_at)
+    _ensure_prompt_access(current_user, db_prompt, write=False)
     return PromptDetailResponse(**_to_prompt_response(db_prompt, external).model_dump())
 
 
@@ -526,7 +551,8 @@ async def update_prompt(
     ## Errors
     - 400: 유효하지 않은 요청
     - 401: 인증되지 않은 사용자
-    - 404: 프롬프트를 찾을 수 없음
+    - 403: 일반 사용자가 admin 소유 공유 프롬프트를 바꾸려는 경우
+    - 404: 프롬프트를 찾을 수 없음 (일반 사용자가 남의 프롬프트를 요청한 경우 포함)
     - 500: 서버 내부 오류
     """
     fetched_at = datetime.utcnow()
@@ -534,7 +560,8 @@ async def update_prompt(
     if current_prompt is None:
         raise HTTPException(status_code=404, detail="Prompt not found in external service")
 
-    _ensure_prompt_mapping(db, current_user, current_prompt, fetched_at)
+    # 상류를 바꾸기 전에 소유권을 확인한다
+    _ensure_prompt_access(current_user, _ensure_prompt_mapping(db, current_user, current_prompt, fetched_at), write=True)
 
     try:
         updated_external = await prompt_service.update_prompt(
@@ -608,7 +635,8 @@ async def delete_prompt(
 
     ## Errors
     - 401: 인증되지 않은 사용자
-    - 404: 프롬프트를 찾을 수 없음
+    - 403: 일반 사용자가 admin 소유 공유 프롬프트를 바꾸려는 경우
+    - 404: 프롬프트를 찾을 수 없음 (일반 사용자가 남의 프롬프트를 요청한 경우 포함)
     - 500: 서버 내부 오류
     """
     fetched_at = datetime.utcnow()
@@ -616,7 +644,8 @@ async def delete_prompt(
     if external is None:
         raise HTTPException(status_code=404, detail="Prompt not found in external service")
 
-    _ensure_prompt_mapping(db, current_user, external, fetched_at)
+    # 상류에서 지우기 전에 소유권을 확인한다
+    _ensure_prompt_access(current_user, _ensure_prompt_mapping(db, current_user, external, fetched_at), write=True)
 
     try:
         deleted = await prompt_service.delete_prompt(
