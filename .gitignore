@@ -121,3 +121,5 @@ docs/reports/
 # 관리 규약: 커밋할 개발 도구는 scripts/ 직하, 로컬 전용은 scripts/local/ 하위에 배치
 scripts/local/
 /docs/temp/
+# 임시 산출물 (DB·동기화 모듈 복사본 등)
+/temp/
