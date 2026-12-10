@@ -642,7 +642,12 @@ async def get_workflows(
 # ===== Template 관련 =====
 
 def _reject_workflow_id_as_template(db: Session, template_id: str) -> None:
-    """템플릿 경로로 일반 워크플로우를 읽거나 바꾸지 못하게 한다. MLOps 는 둘을 같은 ID 공간에 둔다."""
+    """템플릿 경로로 일반 워크플로우를 읽거나 바꾸지 못하게 한다. MLOps 는 둘을 같은 ID 공간에 둔다.
+
+    `..` 는 httpx 가 정리해 `/workflows/templates/..` 가 MLOps 의 `/workflows/` 가 되므로 먼저 거부한다.
+    """
+    if template_id in (".", "..") or "%" in template_id or "\\" in template_id:
+        raise HTTPException(status_code=400, detail="Invalid template_id")
     if workflow_crud.get_workflow_by_surro_id(db, template_id, include_deleted=True):
         raise HTTPException(status_code=404, detail="Template not found")
 

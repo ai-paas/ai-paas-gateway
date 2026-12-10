@@ -493,3 +493,33 @@ def test_credential_id_requires_admin(monkeypatch, sample_member, path):
         assert called, "credentialId 없는 조회는 그대로 된다"
     finally:
         app.dependency_overrides.clear()
+
+
+@pytest.mark.parametrize("value", [".", "..", "%2e%2e", "a\\b"])
+def test_seg_rejects_values_httpx_would_normalize(value):
+    """인코딩해도 `..` 는 그대로 남고 httpx 가 정리한다(파드 삭제가 클러스터 삭제로 바뀌는 식, F-18)."""
+    from fastapi import HTTPException as _HTTPException
+
+    with pytest.raises(_HTTPException) as exc:
+        _seg(value)
+    assert exc.value.status_code == 400
+
+
+@pytest.mark.parametrize("params", [
+    {"clusterName": "..", "namespace": "default"},
+    {"clusterName": "c1", "namespace": ".."},
+])
+def test_dot_segment_query_values_never_reach_upstream(monkeypatch, sample_member, params):
+    from app.auth import get_current_user
+    from app.routes import any_cloud as mod
+
+    monkeypatch.setattr(mod.settings, "ANY_CLOUD_ENABLED", True)
+    called = []
+    _mock_service(monkeypatch, lambda request: called.append(request.url.raw_path) or httpx.Response(200, json={}))
+    try:
+        app.dependency_overrides[get_current_user] = lambda: sample_member
+        response = TestClient(app).get(f"{API}/any-cloud/kubernetes/pods", params=params)
+    finally:
+        app.dependency_overrides.clear()
+    assert response.status_code == 400
+    assert called == []

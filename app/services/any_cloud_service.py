@@ -17,8 +17,13 @@ def _seg(value: Any) -> str:
     클러스터명/네임스페이스 등은 사용자 입력(Path·Query)에서 오므로 그대로 f-string 에
     넣으면 `../` 로 upstream 의 다른 엔드포인트를 호출할 수 있다(httpx 가 dot-segment 를
     정규화한다). 정상 값(RFC 1123 label 등)에는 인코딩 대상 문자가 없어 no-op.
+    인코딩해도 `.`, `..` 는 그대로 남아 httpx 가 정리하므로(파드 삭제가 클러스터 삭제로 바뀌는 식)
+    거부한다. `%`, `\\` 도 상류의 이중 디코딩을 막으려고 거부한다(hub_connect_service.quote_path 와 같은 기준).
     """
-    return quote(str(value), safe="")
+    text = str(value)
+    if text in (".", "..") or "%" in text or "\\" in text:
+        raise HTTPException(status_code=400, detail="Invalid path parameter")
+    return quote(text, safe="")
 
 
 _UPSTREAM_DETAIL_MAX = 500

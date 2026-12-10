@@ -149,3 +149,15 @@ def test_get_rejects_upstream_object_that_is_not_a_template(db, sample_member, u
     """게이트웨이 매핑이 없는 MLOps 워크플로우라도 is_template 이 false 면 템플릿으로 내주지 않는다."""
     with _client_as(db, sample_member) as client:
         assert client.get(f"{API}/templates/wf-unmapped").status_code == 404
+
+
+def test_template_id_dot_segment_is_rejected(db, sample_member, upstream):
+    """`..` 는 httpx 가 정리해 MLOps 의 /workflows/ 목록이 된다(F-18). 상류로 보내지 않는다."""
+    from app.routes.workflow import _reject_workflow_id_as_template
+    from fastapi import HTTPException
+
+    for bad in ("..", ".", "%2e%2e", "a\\b"):
+        with pytest.raises(HTTPException) as exc:
+            _reject_workflow_id_as_template(db, bad)
+        assert exc.value.status_code == 400
+    assert upstream == []
