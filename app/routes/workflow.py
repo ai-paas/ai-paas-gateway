@@ -7,10 +7,14 @@ from sqlalchemy.orm import Session
 
 from app.auth import get_current_admin_user, get_current_user
 from app.common.sort import parse_sort, sort_in_memory
+from app.cruds.knowledge_base import knowledge_base_crud
+from app.cruds.model import model_crud
+from app.cruds.prompt import prompt_crud
 from app.cruds.service import service_crud
 from app.cruds.workflow import REGISTERED_VIA_AUTO, workflow_crud
 from app.database import get_db
 from app.models.member import Member
+from app.models.model import Model
 from app.models.workflow import Workflow
 from app.schemas.workflow import (
     WorkflowCreateRequest,
@@ -39,6 +43,49 @@ from app.services.workflow_service import UNSET as _SERVICE_UNSET, workflow_serv
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/workflows", tags=["workflows"])
+
+
+def _ensure_component_refs_accessible(db: Session, current_user, components) -> None:
+    """워크플로우 정의가 가리키는 모델, 지식베이스, 프롬프트를 호출자가 쓸 수 있는지 본다.
+
+    MLOps 는 참조 소유권을 검사하지 않는다. 남의 KB 를 넣은 워크플로우를 실행하면 RAG 시험 응답으로
+    그 KB 내용을 읽을 수 있다. admin 은 검사하지 않고, 남의 것은 404 로 숨긴다.
+    - 지식베이스: 본인 것만. 게이트웨이 매핑이 없으면 거부한다.
+    - 프롬프트: 본인 것과 admin 소유 공유 프롬프트. 매핑이 없으면 MLOps 직접 생성분이라 공유로 본다.
+    - 모델: 본인 커스텀이나 카탈로그. 게이트웨이 매핑이 하나도 없는 모델은 누구의 비공개 모델도 아니라 허용한다.
+    """
+    if current_user.role == "admin" or not components:
+        return
+    member_id = current_user.member_id
+
+    def ref(comp, name):
+        return comp.get(name) if isinstance(comp, dict) else getattr(comp, name, None)
+
+    model_ids = set()
+    for comp in components:
+        kb_id = ref(comp, "knowledge_base_id")
+        if kb_id is not None:
+            kb = knowledge_base_crud.get_active_knowledge_base_by_surro_id(db, surro_knowledge_id=kb_id)
+            if not kb or kb.created_by != member_id:
+                raise HTTPException(status_code=404, detail=f"Knowledge base not found: {kb_id}")
+        prompt_id = ref(comp, "prompt_id")
+        if prompt_id is not None:
+            prompt = prompt_crud.get_prompt_by_surro_id(db, surro_prompt_id=prompt_id)
+            shared = prompt is not None and prompt.creator is not None and prompt.creator.role == "admin"
+            if prompt is not None and prompt.created_by != member_id and not shared:
+                raise HTTPException(status_code=404, detail=f"Prompt not found: {prompt_id}")
+        model_id = ref(comp, "model_id")
+        if model_id is not None:
+            model_ids.add(model_id)
+
+    if model_ids:
+        accessible = model_crud.get_accessible_visibility_map(db, list(model_ids), member_id)
+        others = model_ids - set(accessible)
+        mapped = {row[0] for row in db.query(Model.surro_model_id).filter(
+            Model.surro_model_id.in_(others), Model.deleted_at.is_(None),
+        ).all()} if others else set()
+        if mapped:
+            raise HTTPException(status_code=404, detail=f"Model not found: {sorted(mapped)[0]}")
 
 # 워크플로우는 merge 후 WorkflowResponse 리스트로 in-memory 정렬.
 # 로컬 필드(id/name/created_at/updated_at/created_by) + 외부 필드(status) 모두 허용.
@@ -314,6 +361,7 @@ async def create_workflow(
     - **401**: 인증되지 않은 사용자
     - **403**: service_id가 다른 사용자 소유의 service일 때 (admin 제외)
     - **404**: service_id가 게이트웨이 DB에 존재하지 않을 때
+    - **404**: 정의의 knowledge_base_id, prompt_id, model_id 가 호출자가 쓸 수 없는 자원일 때 (admin 제외)
     - **409**: MLOps에는 생성됐으나 같은 ID가 다른 사용자 소유로 이미 등록돼 있을 때.
       목록 조회의 자동 등록이 먼저 admin 소유로 등록한 경우는 409가 아니라 요청자가 넘겨받는다.
     - **422**: name 이 255자를 넘을 때 (MLOps 호출 전에 거절)
@@ -342,6 +390,7 @@ async def create_workflow(
     # 외부 API 호출
     workflow_definition_dict = None
     if workflow_create.workflow_definition:
+        _ensure_component_refs_accessible(db, current_user, workflow_create.workflow_definition.components)
         workflow_definition_dict = workflow_create.workflow_definition.dict()
 
     external_workflow = await workflow_service.create_workflow(
@@ -685,6 +734,7 @@ async def create_template(
 
     workflow_definition_dict = None
     if template_create.workflow_definition:
+        _ensure_component_refs_accessible(db, current_user, template_create.workflow_definition.components)
         workflow_definition_dict = template_create.workflow_definition.dict()
 
     template_response = await workflow_service.create_template(
@@ -982,6 +1032,7 @@ async def update_template(
 
     workflow_definition_dict = None
     if template_update.workflow_definition:
+        _ensure_component_refs_accessible(db, current_user, template_update.workflow_definition.components)
         workflow_definition_dict = template_update.workflow_definition.dict()
 
     template_response = await workflow_service.update_template(
@@ -1423,6 +1474,7 @@ async def update_workflow(
 
     workflow_definition_dict = None
     if workflow_update.workflow_definition:
+        _ensure_component_refs_accessible(db, current_user, workflow_update.workflow_definition.components)
         workflow_definition_dict = workflow_update.workflow_definition.dict()
 
     try:
@@ -1738,6 +1790,7 @@ async def execute_workflow(
     - 파이프라인 완료 시 워크플로우 상태가 자동으로 ACTIVE로 변경됨
 
     ## Errors
+    - **404**: 정의가 호출자가 쓸 수 없는 지식베이스, 프롬프트, 모델을 가리킬 때 (템플릿 복제로 들어온 참조 포함, admin 제외)
     - **400**: 워크플로우가 ERROR 상태이거나 지식베이스가 모델 뒤에 있음
     - **401**: 인증되지 않은 사용자
     - **404**: 워크플로우를 찾을 수 없음
@@ -1760,6 +1813,13 @@ async def execute_workflow(
         'role': current_user.role,
         'name': current_user.name
     }
+
+    # 템플릿 복제나 MLOps 직접 수정으로 들어온 참조도 실행(배포) 전에 다시 본다
+    if current_user.role != "admin":
+        detail = await workflow_service.get_workflow(surro_workflow_id, user_info)
+        if detail is None:
+            raise HTTPException(status_code=404, detail="Workflow not found")
+        _ensure_component_refs_accessible(db, current_user, detail.components)
 
     execute_response = await workflow_service.execute_workflow(
         surro_workflow_id,

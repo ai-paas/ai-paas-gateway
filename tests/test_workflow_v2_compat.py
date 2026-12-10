@@ -7,6 +7,7 @@
   schema → service layer 까지 손실 없이 도달하는지 확인.
 """
 from contextlib import contextmanager
+from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
 
@@ -210,6 +211,11 @@ class TestWorkflowV2Compat:
             "app.routes.workflow.workflow_service.execute_workflow",
             fake_execute,
         )
+        # 실행 전 참조 검사가 상류 상세를 읽는다. 실제 상류로 나가지 않게 막는다
+        async def fake_get_workflow(workflow_id, user_info=None):
+            return SimpleNamespace(components=[])
+
+        monkeypatch.setattr("app.routes.workflow.workflow_service.get_workflow", fake_get_workflow)
 
         with _client_with_overrides(db, sample_member) as client:
             response = client.post("/api/v1/workflows/surro-uuid-exec-1/execute")
@@ -287,6 +293,11 @@ class TestWorkflowV2Compat:
             "app.routes.workflow.workflow_service.execute_workflow",
             fake_execute,
         )
+        # 실행 전 참조 검사가 상류 상세를 읽는다. 실제 상류로 나가지 않게 막는다
+        async def fake_get_workflow(workflow_id, user_info=None):
+            return SimpleNamespace(components=[])
+
+        monkeypatch.setattr("app.routes.workflow.workflow_service.get_workflow", fake_get_workflow)
 
         with _client_with_overrides(db, sample_member) as client:
             response = client.post(
