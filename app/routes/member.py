@@ -48,13 +48,36 @@ def _reject_admin_only_member_update_fields(member_update: MemberUpdate, current
         )
 
 
+# 감사 기록에 값까지 남기는 필드. 나머지(이메일, 연락처, 비밀번호 등)는 이름만 남긴다.
+_AUDITED_VALUE_FIELDS = ("member_id", "role", "is_active")
+
+
+def _emit_member_update(db: Session, request: Request, actor_member_id: str, member: Member,
+                        member_update: MemberUpdate, before: dict) -> None:
+    changes = {
+        field: {"from": before[field], "to": getattr(member, field)}
+        for field in _AUDITED_VALUE_FIELDS
+        if before[field] != getattr(member, field)
+    }
+    emit_from_request(
+        db, request,
+        action=Action.PERMISSION_CHANGE if "role" in changes else Action.UPDATE,
+        resource_type=ResourceType.MEMBER,
+        actor_member_id=actor_member_id,
+        target_member_id=member.member_id,
+        resource_id=member.member_id,
+        metadata={"fields": sorted(member_update.model_fields_set), "changes": changes},
+    )
+
+
 @router.post("/", response_model=MemberResponse)
 def create_member(
         member: MemberCreate,
+        request: Request,
         db: Session = Depends(get_db),
-        _: None = Depends(get_current_admin_user)
+        current_user: Member = Depends(get_current_admin_user)
 ):
-    """멤버 생성"""
+    """멤버 생성 (관리자 전용)"""
     # 중복 체크 (member_id - 아이디)
     existing_member = member_crud.get_member(db=db, member_id=member.member_id)
     if existing_member:
@@ -65,7 +88,17 @@ def create_member(
     if existing_email:
         raise HTTPException(status_code=400, detail="Email already exists")
 
-    return member_crud.create_member(db=db, member=member)
+    created = member_crud.create_member(db=db, member=member)
+    emit_from_request(
+        db, request,
+        action=Action.CREATE,
+        resource_type=ResourceType.MEMBER,
+        actor_member_id=current_user.member_id,
+        target_member_id=created.member_id,
+        resource_id=created.member_id,
+        metadata={"role": created.role, "is_active": created.is_active},
+    )
+    return created
 
 
 @router.get("/", response_model=MemberListResponse)
@@ -138,6 +171,7 @@ def get_member(
 def update_member(
         member_id: str,
         member_update: MemberUpdate,
+        request: Request,
         db: Session = Depends(get_db),
         current_user = Depends(get_current_user)
 ):
@@ -176,25 +210,44 @@ def update_member(
         if email_exists:
             raise HTTPException(status_code=400, detail="Email already exists")
 
+    # current_user 와 existing_member 가 같은 객체일 수 있어 수정 전에 값을 잡아 둔다.
+    actor_member_id = current_user.member_id
+    before = {field: getattr(existing_member, field) for field in _AUDITED_VALUE_FIELDS}
     member = member_crud.update_member(db=db, member_id=existing_member.member_id, member_update=member_update)
+    _emit_member_update(db, request, actor_member_id, member, member_update, before)
     return member
 
 @router.delete("/{member_id}")
 def delete_member(
         member_id: str,
+        request: Request,
         db: Session = Depends(get_db),
-        current_user = Depends(get_current_user)
+        current_user: Member = Depends(get_current_admin_user)
 ):
-    """member_id로 멤버 삭제 (하드 삭제)"""
-    check_member_access(current_user, member_id)
+    """member_id로 멤버 삭제 (관리자 전용, 하드 삭제)
 
+    회원 생성이 관리자 전용이라 탈퇴도 관리자가 처리한다. 일반 사용자는 본인 계정이어도 403.
+    """
     member = member_crud.get_member(db=db, member_id=member_id, include_inactive=True)
     if not member:
         raise HTTPException(status_code=404, detail="Member not found")
 
-    success = member_crud.delete_member(db=db, member_id=member.member_id)
+    # 관리자가 자기 계정을 지우면 current_user 도 지워진 객체가 되므로 삭제 전에 값을 잡아 둔다.
+    actor_member_id = current_user.member_id
+    deleted_member_id, deleted_role = member.member_id, member.role
+    success = member_crud.delete_member(db=db, member_id=deleted_member_id)
     if not success:
         raise HTTPException(status_code=404, detail="Member not found")
+
+    emit_from_request(
+        db, request,
+        action=Action.DELETE,
+        resource_type=ResourceType.MEMBER,
+        actor_member_id=actor_member_id,
+        target_member_id=deleted_member_id,
+        resource_id=deleted_member_id,
+        metadata={"role": deleted_role},
+    )
 
     return {"message": "Member deleted successfully"}
 

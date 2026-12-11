@@ -32,7 +32,7 @@ docker run --env-file .env -d --name ai-paas-gateway-api -p 8000:8000 ai-paas-ga
 
 운영(`APP_ENV`가 `dev`가 아님)에서는 `CORS_ALLOW_ORIGINS`에 프론트 주소를 명시해야 기동한다. 비우거나 `*`이면 `CORS_ALLOW_CREDENTIALS=true`(기본값)와 함께 쓸 수 없다. 배포 `.env`(`secrets.ENV_FILE`)와 `docker compose`로 운영 설정을 띄울 때 모두 해당한다. 로컬에서 compose를 쓸 때는 `APP_ENV=dev`를 둔다.
 
-접근 로그와 감사 로그의 클라이언트 IP는 `X-Forwarded-For`를 직접 읽지 않고, uvicorn이 신뢰하는 프록시에서 온 경우에만 반영한 주소를 쓴다(`FORWARDED_ALLOW_IPS`, 기본 `127.0.0.1`). 리버스 프록시가 다른 주소(다른 호스트, Docker 브리지, ingress)에서 붙으면 그 프록시 주소를 `FORWARDED_ALLOW_IPS`에 넣는다. 8000 포트가 외부에 바로 열려 있으면 `*`를 쓰지 않는다. 클라이언트가 보낸 `X-Request-ID`는 영문, 숫자, `.`, `_`, `-`로 된 64자 이하일 때만 그대로 쓰고, 그 밖에는 새 ID로 바꿔 응답 헤더로 돌려준다.
+접근 로그와 감사 로그의 클라이언트 IP는 `X-Forwarded-For`를 직접 읽지 않고, uvicorn이 신뢰하는 프록시에서 온 경우에만 반영한 주소를 쓴다(`FORWARDED_ALLOW_IPS`, 기본 `127.0.0.1`). 리버스 프록시가 다른 주소(다른 호스트, Docker 브리지, ingress)에서 붙으면 그 프록시 주소를 `FORWARDED_ALLOW_IPS`에 넣는다. 8000 포트가 외부에 바로 열려 있으면 `*`를 쓰지 않는다. 로그인 실패 잠금도 이 주소로 IP별 횟수를 센다. 프록시 주소를 `FORWARDED_ALLOW_IPS`에 넣지 않으면 모든 사용자가 프록시 IP 하나로 보여, 여럿의 실패가 합쳐져 전원이 `LOGIN_LOCKOUT_SECONDS` 동안 로그인하지 못할 수 있다. 클라이언트가 보낸 `X-Request-ID`는 영문, 숫자, `.`, `_`, `-`로 된 64자 이하일 때만 그대로 쓰고, 그 밖에는 새 ID로 바꿔 응답 헤더로 돌려준다.
 
 `docker-compose.test.yml`은 Postgres를 함께 띄우는 로컬 테스트용이다. 시크릿을 파일에 두지 않으므로
 `.env.test`(gitignored)를 만들고 `--env-file`로 넘겨야 한다 — compose의 `${...}` 보간은 `env_file:` 값을 읽지 않는다.

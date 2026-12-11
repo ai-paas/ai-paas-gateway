@@ -26,6 +26,7 @@ class Action:
     DELETE = "delete"
     RESTORE = "restore"
     LOGIN = "login"
+    LOGIN_FAILED = "login_failed"
     LOGOUT = "logout"
     PERMISSION_CHANGE = "permission_change"
     STATUS_CHANGE = "status_change"

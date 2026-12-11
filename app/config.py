@@ -108,6 +108,13 @@ class Settings:
     JWT_ACCESS_TOKEN_EXPIRE_MINUTES: int = int(os.getenv("JWT_ACCESS_TOKEN_EXPIRE_MINUTES", "30"))
     JWT_REFRESH_TOKEN_EXPIRE_DAYS: int = int(os.getenv("JWT_REFRESH_TOKEN_EXPIRE_DAYS", "7"))
 
+    # 로그인 실패 잠금(무차별 대입 방어). 창(WINDOW) 안에서 아이디별로 LOGIN_MAX_FAILURES 번,
+    # 접속 IP별로 LOGIN_IP_MAX_FAILURES 번 틀리면 LOGIN_LOCKOUT_SECONDS 동안 429 로 막는다.
+    LOGIN_MAX_FAILURES: int = int(os.getenv("LOGIN_MAX_FAILURES", "5"))
+    LOGIN_IP_MAX_FAILURES: int = int(os.getenv("LOGIN_IP_MAX_FAILURES", "20"))
+    LOGIN_FAILURE_WINDOW_SECONDS: int = int(os.getenv("LOGIN_FAILURE_WINDOW_SECONDS", "900"))
+    LOGIN_LOCKOUT_SECONDS: int = int(os.getenv("LOGIN_LOCKOUT_SECONDS", "900"))
+
     AUTH_REFRESH_COOKIE_NAME: str = os.getenv("AUTH_REFRESH_COOKIE_NAME", "refresh_token")
     AUTH_REFRESH_COOKIE_HTTPONLY: bool = _get_bool("AUTH_REFRESH_COOKIE_HTTPONLY", True)
     AUTH_REFRESH_COOKIE_SECURE: bool = _get_bool("AUTH_REFRESH_COOKIE_SECURE", False)
@@ -239,6 +246,10 @@ class Settings:
         # 서명키는 대칭 키 하나뿐이다. 공개 키 알고리즘이나 none 을 받으면 알고리즘 혼동으로 토큰을 위조할 여지가 생긴다.
         if self.JWT_ALGORITHM not in {"HS256", "HS384", "HS512"}:
             raise ValueError("JWT_ALGORITHM must be one of: HS256, HS384, HS512")
+
+        for name in ("LOGIN_MAX_FAILURES", "LOGIN_IP_MAX_FAILURES", "LOGIN_FAILURE_WINDOW_SECONDS", "LOGIN_LOCKOUT_SECONDS"):
+            if getattr(self, name) < 1:
+                raise ValueError(f"{name} must be 1 or more")
 
         if self.AUTH_REFRESH_COOKIE_SAMESITE not in {"lax", "strict", "none"}:
             raise ValueError(
