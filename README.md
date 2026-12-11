@@ -45,7 +45,7 @@ docker compose up --build
 | 웹 | FastAPI 0.135.3, Uvicorn 0.34.3, Starlette |
 | DB | PostgreSQL (`psycopg2-binary` 2.9.11), SQLAlchemy 2.0.49, Alembic 1.18.4 |
 | 스키마 | Pydantic 2.12.5, email-validator |
-| 인증 | python-jose (JWT), bcrypt 4.3.0 |
+| 인증 | PyJWT 2.15.0, bcrypt 4.3.0 |
 | 외부 통신 | httpx 0.28.1 (AsyncClient 커넥션 풀), websockets 13.1 (pod exec 프록시 · uvicorn WS 지원) |
 | 스케줄러 | APScheduler 3.10.4 (in-process BackgroundScheduler) |
 | 테스트 | pytest 9.0.3 |

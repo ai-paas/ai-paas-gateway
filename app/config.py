@@ -236,6 +236,9 @@ class Settings:
             self.JWT_SECRET_KEY = secrets.token_urlsafe(48)
             logger.warning("APP_ENV=dev and JWT_SECRET_KEY is not set: using a temporary random key")
         validate_signing_key("JWT_SECRET_KEY", self.JWT_SECRET_KEY)
+        # 서명키는 대칭 키 하나뿐이다. 공개 키 알고리즘이나 none 을 받으면 알고리즘 혼동으로 토큰을 위조할 여지가 생긴다.
+        if self.JWT_ALGORITHM not in {"HS256", "HS384", "HS512"}:
+            raise ValueError("JWT_ALGORITHM must be one of: HS256, HS384, HS512")
 
         if self.AUTH_REFRESH_COOKIE_SAMESITE not in {"lax", "strict", "none"}:
             raise ValueError(
