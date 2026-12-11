@@ -232,6 +232,7 @@ def get_current_user_info(
 @router.post("/change-password")
 def change_password(
         password_data: ChangePasswordRequest,
+        request: Request,
         current_user=Depends(get_current_user),
         db: Session = Depends(get_db)
 ):
@@ -249,6 +250,16 @@ def change_password(
     current_user.password_hash = new_password_hash
     db.commit()
 
+    # 값은 남기지 않고 바뀐 필드 이름만 남긴다.
+    emit_from_request(
+        db, request,
+        action=Action.UPDATE,
+        resource_type=ResourceType.MEMBER,
+        actor_member_id=current_user.member_id,
+        target_member_id=current_user.member_id,
+        resource_id=current_user.member_id,
+        metadata={"fields": ["password"], "via": "change-password"},
+    )
     return {"message": "Password changed successfully"}
 
 

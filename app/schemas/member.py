@@ -1,6 +1,6 @@
 import re
 from datetime import datetime
-from typing import List, Optional, TYPE_CHECKING
+from typing import List, Literal, Optional, TYPE_CHECKING
 
 from pydantic import BaseModel, ConfigDict, EmailStr, field_validator
 
@@ -12,6 +12,9 @@ ACCESS_TOKEN_EXPIRE_MINUTES = 30
 _MEMBER_ID_PATTERN = re.compile(r"^[a-z0-9-]{5,45}$")
 _PASSWORD_PATTERN = re.compile(r"^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[\W_]).{8,16}$")
 _PHONE_PATTERN = re.compile(r"^\d+$")
+
+# 권한 판단은 role == "admin" 하나뿐이다. 오타("Admin")나 임의 값이 저장돼 조용히 일반 사용자가 되지 않게 입력을 두 값으로 묶는다.
+MemberRole = Literal["user", "admin"]
 
 
 def _validate_member_id_value(v: str) -> str:
@@ -39,7 +42,7 @@ class MemberBase(BaseModel):
     member_id: str  # 아이디 (필수)
     email: EmailStr  # 이메일 (필수)
     phone: Optional[str] = None  # 연락처
-    role: str = "user"  # 역할 (사용자/관리자)
+    role: MemberRole = "user"  # 역할 (사용자/관리자)
     is_active: bool = True
     description: Optional[str] = None  # 설명 (선택사항)
 
@@ -77,7 +80,7 @@ class MemberUpdate(BaseModel):
     email: Optional[EmailStr] = None
     password: Optional[str] = None  # 비밀번호 변경
     phone: Optional[str] = None
-    role: Optional[str] = None
+    role: Optional[MemberRole] = None
     is_active: Optional[bool] = None
     description: Optional[str] = None
 

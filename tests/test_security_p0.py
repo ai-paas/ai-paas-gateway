@@ -18,6 +18,7 @@ def test_member_self_update_cannot_promote_to_admin(db, sample_member):
         update_member(
             member_id=sample_member.member_id,
             member_update=MemberUpdate(role="admin"),
+            request=None,
             db=db,
             current_user=sample_member,
         )
@@ -36,6 +37,7 @@ def test_member_self_update_cannot_change_admin_only_fields(db, sample_member):
             update_member(
                 member_id=sample_member.member_id,
                 member_update=MemberUpdate(**payload),
+                request=None,
                 db=db,
                 current_user=sample_member,
             )
@@ -51,6 +53,7 @@ def test_member_admin_can_update_role(db, sample_member, admin_member):
     updated = update_member(
         member_id=sample_member.member_id,
         member_update=MemberUpdate(role="admin"),
+        request=None,
         db=db,
         current_user=admin_member,
     )
