@@ -54,6 +54,12 @@ DB URL의 비밀번호와 상류 계정 비밀번호(`EXTERNAL_API_PASSWORD`, `H
 | `AUTH_REFRESH_COOKIE_HTTPONLY` / `_SECURE` | `true` / `false` |
 | `AUTH_REFRESH_COOKIE_SAMESITE` | `lax` (`lax`/`strict`/`none`) |
 | `AUTH_REFRESH_COOKIE_DOMAIN` / `_PATH` / `_MAX_AGE` | (없음) / `/api/v1/auth` / `604800` |
+| `LOGIN_MAX_FAILURES` | `5` (같은 아이디 실패 횟수. 넘으면 잠금) |
+| `LOGIN_IP_MAX_FAILURES` | `20` (같은 접속 IP 실패 횟수. 여러 아이디에 뿌리는 대입을 막음) |
+| `LOGIN_FAILURE_WINDOW_SECONDS` | `900` (실패를 세는 기간) |
+| `LOGIN_LOCKOUT_SECONDS` | `900` (잠금 시간. 이 동안 `/auth/login`, `/auth/token`은 비밀번호가 맞아도 `429`와 `Retry-After`) |
+
+토큰은 `iss`, `aud`가 `ai-paas-gateway`이고 `exp`가 있어야 받는다. 이 규칙이 들어간 버전으로 올리면 이전에 발급한 토큰은 모두 무효라 다시 로그인해야 한다. 로그인 잠금 기록과 로그아웃한 토큰 목록은 프로세스 메모리에 있어 재시작하면 비워진다. 워커(`--workers`)나 인스턴스를 늘리면 기준이 워커마다 따로 적용되므로 공유 저장소(Redis 등)로 옮긴다. 각 값은 1 이상이어야 기동한다.
 
 ### Provider
 

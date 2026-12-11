@@ -2,7 +2,7 @@ import re
 from datetime import datetime
 from typing import List, Literal, Optional, TYPE_CHECKING
 
-from pydantic import BaseModel, ConfigDict, EmailStr, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 # 타입 체킹할 때만 import (순환 참조 방지)
 if TYPE_CHECKING:
@@ -128,8 +128,9 @@ class MemberListResponse(BaseModel):
 
 # 인증 관련 스키마
 class LoginRequest(BaseModel):
-    member_id: str
-    password: str
+    # 길이 상한은 형식 검사가 아니라 입력 크기 제한이다. 예전 규칙으로 만든 비밀번호도 로그인할 수 있게 규칙은 걸지 않는다.
+    member_id: str = Field(max_length=100)
+    password: str = Field(max_length=256)
 
 
 class TokenResponse(BaseModel):

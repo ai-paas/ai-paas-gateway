@@ -54,4 +54,12 @@
 - `app/services/audit_service.py`가 `audit_logs`에 생성/수정/삭제/복구/로그인/로그아웃/권한변경 이벤트를 기록한다. 감사 기록 실패가 본 요청을 깨지 않는다(best-effort).
 - 회원 생성, 수정, 상태 변경, 삭제와 `POST /api/v1/auth/change-password`도 기록한다. 역할이 바뀌면 `permission_change`다. `member_id`, `role`, `is_active`는 이전 값과 새 값을, 이메일, 연락처, 비밀번호 같은 나머지 필드는 이름만 남긴다.
 - 회원 `role`은 `user`, `admin`만 받는다. 그 밖의 값은 422.
+- 로그인 실패(`/auth/login`, `/auth/token`)는 `login_failed`로 남긴다. 수행자는 `anonymous`, 시도한 아이디는 대상이다. 잠긴 동안의 요청은 남기지 않는다.
+
+## 인증과 권한
+
+- 역할은 토큰이 아니라 DB에서 읽는다. 토큰의 `role` 값을 바꿔도 권한이 바뀌지 않는다.
+- 관리자 전용 라우트는 `get_current_admin_user`를 거친다. 목록은 `tests/test_admin_route_guard.py`의 `ADMIN_ROUTES`이고, 라우트 권한을 바꾸면 그 목록도 같이 고친다.
+- 로그인 실패 잠금: 같은 아이디 5번, 같은 IP 20번(15분 안) 틀리면 15분 동안 `429`와 `Retry-After`. 없는 아이디도 같게 잠긴다. `/auth/change-password`의 현재 비밀번호 실패도 같이 센다. 서버에서 sleep으로 늦추지 않는다(요청마다 워커를 붙잡아 그 자체가 서비스 거부가 된다).
+- 로그아웃은 access 토큰과 refresh 쿠키의 토큰을 함께 폐기한다.
 - `RequestLoggingMiddleware`는 요청마다 `X-Request-ID`를 부여·응답 헤더에 반영하고, access 로그를 남기며 응답시간을 in-process 버퍼에 적재한다(`LOG_ACCESS_MASK_PATHS`에 등록된 경로는 member_id·query를 마스킹).

@@ -107,6 +107,18 @@ def setup_database():
     Base.metadata.drop_all(bind=_engine)
 
 
+@pytest.fixture(autouse=True)
+def _reset_auth_memory():
+    """로그인 실패 잠금과 토큰 폐기 목록은 프로세스 메모리라, 시험끼리 섞이지 않게 매번 비운다."""
+    from app.auth import TOKEN_BLACKLIST, login_throttle
+
+    login_throttle.reset()
+    TOKEN_BLACKLIST.clear()
+    yield
+    login_throttle.reset()
+    TOKEN_BLACKLIST.clear()
+
+
 @pytest.fixture
 def db():
     """
