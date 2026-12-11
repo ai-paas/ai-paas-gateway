@@ -9,14 +9,17 @@ import os
 import re
 import secrets
 from contextlib import contextmanager
+from datetime import timedelta
 from pathlib import Path
 
+import jwt
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
+from jwt.utils import base64url_encode
 
-from app.auth import get_current_user
+from app.auth import AuthService, get_current_user
 from app.config import Settings, settings, validate_signing_key
 from app.database import get_db
 from app.main import api_docs_urls, app
@@ -86,6 +89,36 @@ def test_settings_dev_uses_temporary_random_key(monkeypatch):
     first, second = Settings(), Settings()
     validate_signing_key("JWT_SECRET_KEY", first.JWT_SECRET_KEY)
     assert first.JWT_SECRET_KEY != second.JWT_SECRET_KEY  # 재시작마다 바뀐다
+
+
+@pytest.mark.parametrize("alg", ["RS256", "ES256", "none", ""])
+def test_settings_refuse_non_hmac_jwt_algorithm(monkeypatch, alg):
+    monkeypatch.setattr(Settings, "JWT_ALGORITHM", alg)
+    with pytest.raises(ValueError, match="JWT_ALGORITHM"):
+        Settings()
+
+
+def _swap_payload(token: str, payload: bytes) -> str:
+    header, _, signature = token.split(".")
+    return f"{header}.{base64url_encode(payload).decode()}.{signature}"
+
+
+def test_token_round_trip_and_forged_tokens_rejected():
+    """발급한 토큰은 통과하고, 다른 키, alg=none, 만료, 서명은 두고 내용만 바꾼 토큰은 401 이다."""
+    token = AuthService.create_access_token({"sub": "member-1", "role": "user"})
+    assert AuthService.verify_token(token) == {"member_id": "member-1", "type": "access"}
+
+    claims = {"sub": "member-1", "type": "access"}
+    forged = [
+        jwt.encode(claims, secrets.token_urlsafe(48), algorithm="HS256"),
+        jwt.encode(claims, None, algorithm="none"),
+        AuthService.create_access_token({"sub": "member-1"}, expires_delta=timedelta(seconds=-1)),
+        _swap_payload(token, b'{"sub":"admin","type":"access"}'),  # 서명은 그대로 두고 내용만 바꿈
+    ]
+    for bad in forged:
+        with pytest.raises(HTTPException) as exc:
+            AuthService.verify_token(bad)
+        assert exc.value.status_code == 401
 
 
 def test_settings_refuse_placeholder_db_password(monkeypatch):

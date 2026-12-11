@@ -47,7 +47,7 @@ DB URL의 비밀번호와 상류 계정 비밀번호(`EXTERNAL_API_PASSWORD`, `H
 
 | 변수 | 기본값 |
 |---|---|
-| `JWT_ALGORITHM` | `HS256` |
+| `JWT_ALGORITHM` | `HS256` (`HS256`/`HS384`/`HS512`만 받는다. 그 밖이면 기동하지 않는다) |
 | `JWT_ACCESS_TOKEN_EXPIRE_MINUTES` | `30` |
 | `JWT_REFRESH_TOKEN_EXPIRE_DAYS` | `7` |
 | `AUTH_REFRESH_COOKIE_NAME` | `refresh_token` |
